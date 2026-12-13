@@ -230,7 +230,18 @@ async function startWhatsAppSession(sessionId) {
                     s.qrCodeString = null;
                     s.qrCodeDataUrl = null;
                     s.qrGeneratedAt = null;
-                    console.log(`[Baileys:${s.id}] Logged out. Use Admin > WhatsApp Connect to unlink/reset and scan a new QR.`);
+                    console.log(`[Baileys:${s.id}] Logged out (401). Auto-clearing stale auth folder and generating a fresh QR code...`);
+                    try {
+                        if (fs.existsSync(s.sessionDir)) {
+                            fs.rmSync(s.sessionDir, { recursive: true, force: true });
+                        }
+                    } catch (rmErr) {
+                        console.warn(`[Baileys:${s.id}] Failed to clear auth folder:`, rmErr.message);
+                    }
+                    clearReconnectTimer(s);
+                    s.reconnectTimer = setTimeout(() => {
+                        startWhatsAppSession(s.id).catch(err => console.error(`[Baileys:${s.id}] Auto QR restart error:`, err.message));
+                    }, 3000);
                 }
             } else if (connection === 'open') {
                 s.isConnected = true;
