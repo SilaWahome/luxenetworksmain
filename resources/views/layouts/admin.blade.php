@@ -271,6 +271,7 @@
                                               <a href="{{ route('admin.meet-greet.index') }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.meet-greet.index') ? 'text-white bg-white/5' : 'text-gray-300 hover:bg-white/5 hover:text-white' }}">Meet & Greet</a>
                                               <a href="{{ route('admin.invoices.index') }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.invoices.index') ? 'text-white bg-white/5' : 'text-gray-300 hover:bg-white/5 hover:text-white' }}">Invoices</a>
                                               <a href="{{ route('admin.shop.index') }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.shop.*') ? 'text-white bg-white/5' : 'text-gray-300 hover:bg-white/5 hover:text-white' }}"><i class="ti ti-shopping-bag mr-1"></i>Shop</a>
+                                              <a href="{{ route('admin.whatsapp.connect') }}" class="rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.whatsapp.*') ? 'bg-emerald-600 text-white' : 'text-emerald-300 hover:bg-emerald-500/20 hover:text-white' }}"><i class="ti ti-qrcode mr-1"></i>WhatsApp QR</a>
                     </div>
                   </div>
 
@@ -314,6 +315,7 @@
                   <a href="{{ route('admin.subscribers.index') }}" class="block rounded-md px-3 py-2 text-base font-medium text-gray-300 hover:bg-white/5 hover:text-white">Mailing List</a>
                   <a href="{{ route('admin.meet-greet.index') }}" class="block rounded-md px-3 py-2 text-base font-medium text-gray-300 hover:bg-white/5 hover:text-white">Meet & Greet</a>
                   <a href="{{ route('admin.invoices.index') }}" class="block rounded-md px-3 py-2 text-base font-medium text-gray-300 hover:bg-white/5 hover:text-white">Invoices</a>
+                  <a href="{{ route('admin.whatsapp.connect') }}" class="block rounded-md px-3 py-2 text-base font-medium text-emerald-300 hover:bg-emerald-500/20 hover:text-white">WhatsApp Connect (QR)</a>
                 </div>
               </el-disclosure>
             </nav>

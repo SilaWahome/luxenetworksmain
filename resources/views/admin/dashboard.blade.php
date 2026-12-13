@@ -6,12 +6,16 @@
     <!-- Page Title Start -->
     <div class="flex items-center md:justify-between flex-wrap gap-2 mb-6">
         <h4 class="text-default-900 text-lg font-semibold">Dashboard Overview</h4>
-    
 
-        <div class="md:flex hidden items-center gap-3 text-sm font-semibold">
-            <a href="#" class="text-sm font-medium text-default-700">Luxenet</a>
-            <i class="ti ti-chevron-right text-lg flex-shrink-0 text-default-500 rtl:rotate-180"></i>
-            <a href="#" class="text-sm font-medium text-default-700" aria-current="page">Intelligence</a>
+        <div class="flex items-center gap-3 text-sm font-semibold">
+            <a href="{{ route('admin.whatsapp.connect') }}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1.5 shadow-sm">
+                <i class="ti ti-qrcode text-sm"></i> WhatsApp QR Sync
+            </a>
+            <div class="md:flex hidden items-center gap-3">
+                <a href="#" class="text-sm font-medium text-default-700">Luxenet</a>
+                <i class="ti ti-chevron-right text-lg flex-shrink-0 text-default-500 rtl:rotate-180"></i>
+                <a href="#" class="text-sm font-medium text-default-700" aria-current="page">Intelligence</a>
+            </div>
         </div>
     </div>
     <!-- Page Title End -->

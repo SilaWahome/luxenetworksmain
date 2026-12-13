@@ -1,0 +1,26 @@
+{
+  "name": "smart-dms-whatsapp-baileys-backend",
+  "version": "1.1.0",
+  "description": "WhatsApp Baileys v7 backend for Smart DMS with Laravel-backed auth storage.",
+  "type": "module",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node --watch app.js",
+    "check": "node --check app.js && node --check routes/WhatsAppRoutes.js && node --check services/WhatsAppService.js && node --check services/BaileysDatabaseAuthState.js && node --check services/LaravelHttpClient.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "axios": "^1.7.9",
+    "baileys": "7.0.0-rc13",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
