@@ -1,12 +1,13 @@
 /**
- * Luxenetworks Baileys WhatsApp Service Gateway
+ * Luxenetworks Multi-Session Baileys WhatsApp Service Gateway
+ * Supports 2 independent concurrent WhatsApp sessions on one server:
+ * - session1: Primary Website (Luxenet) -> auth_session/
+ * - session2: Secondary Website         -> auth_session_site2/
+ *
  * Handles:
- * - Multi-device WhatsApp Web connection (QR code or 8-digit Pairing Code)
- * - Country detection (254 Kenya vs 256 Uganda)
- * - Automated customer inquiries, service menus, complaints & ideas
- * - ioTec Pay & Paystack payment prompting
- * - Instant forwarding to Admin personal number
- * - Express REST API for Laravel integration
+ * - Multi-device WhatsApp Web connection (QR code SVG or 8-digit Pairing Code)
+ * - Country detection & Laravel webhook forwarding per session
+ * - Express REST API for Laravel & multi-site integration
  */
 
 const {
@@ -14,7 +15,6 @@ const {
     useMultiFileAuthState,
     DisconnectReason,
     fetchLatestBaileysVersion,
-    makeInMemoryStore,
     delay
 } = require('@whiskeysockets/baileys');
 const pino = require('pino');
@@ -30,20 +30,55 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const PORT = process.env.PORT || 3001;
 const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'http://localhost/luxenet/public/api/whatsapp/incoming';
-const ADMIN_PHONE = process.env.ADMIN_WHATSAPP_NUMBER || '256763206676';
-const PAIRING_NUMBER = process.env.PAIRING_NUMBER || ''; // Set in .env if using pairing code instead of QR
-const SESSION_DIR = path.join(__dirname, 'auth_session');
+const LARAVEL_API_URL_2 = process.env.LARAVEL_API_URL_2 || '';
+const PAIRING_NUMBER = process.env.PAIRING_NUMBER || '';
 
-let sock = null;
-let isConnected = false;
-let connectionState = 'initializing';
-let qrCodeString = null;
-let qrCodeDataUrl = null;
-let qrGeneratedAt = null;
-let connectedAt = null;
-let lastDisconnectReason = null;
-let reconnectTimer = null;
-let isStarting = false;
+const SESSIONS_CONFIG = {
+    session1: {
+        id: 'session1',
+        name: process.env.WA_SESSION_1_NAME || 'Website 1 (Luxenet)',
+        sessionDir: path.join(__dirname, 'auth_session'),
+        webhookUrl: LARAVEL_API_URL,
+        usePhpCliFallback: true,
+        pairingNumber: PAIRING_NUMBER,
+    },
+    session2: {
+        id: 'session2',
+        name: process.env.WA_SESSION_2_NAME || 'Website 2',
+        sessionDir: path.join(__dirname, 'auth_session_site2'),
+        webhookUrl: LARAVEL_API_URL_2,
+        usePhpCliFallback: false,
+        pairingNumber: process.env.PAIRING_NUMBER_2 || '',
+    },
+};
+
+const sessions = new Map();
+
+function createSessionState(cfg) {
+    return {
+        id: cfg.id,
+        name: cfg.name,
+        sessionDir: cfg.sessionDir,
+        webhookUrl: cfg.webhookUrl,
+        usePhpCliFallback: cfg.usePhpCliFallback,
+        pairingNumber: cfg.pairingNumber,
+        sock: null,
+        isConnected: false,
+        connectionState: 'initializing',
+        qrCodeString: null,
+        qrCodeDataUrl: null,
+        qrGeneratedAt: null,
+        connectedAt: null,
+        lastDisconnectReason: null,
+        reconnectTimer: null,
+        isStarting: false,
+        jidMap: new Map(),
+    };
+}
+
+for (const cfg of Object.values(SESSIONS_CONFIG)) {
+    sessions.set(cfg.id, createSessionState(cfg));
+}
 
 /**
  * Render a QR string into a crisp SVG data URI without extra npm dependencies.
@@ -76,16 +111,43 @@ function generateQrDataUrl(text) {
     }
 }
 
-function getConnectedPhone() {
-    if (!sock?.user?.id) return null;
-    return sock.user.id.split(':')[0].split('@')[0].replace(/[^0-9]/g, '') || null;
+function getConnectedPhone(s) {
+    if (!s?.sock?.user?.id) return null;
+    return s.sock.user.id.split(':')[0].split('@')[0].replace(/[^0-9]/g, '') || null;
 }
 
-function clearReconnectTimer() {
-    if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
+function clearReconnectTimer(s) {
+    if (s.reconnectTimer) {
+        clearTimeout(s.reconnectTimer);
+        s.reconnectTimer = null;
     }
+}
+
+function serializeSession(s, includeQr = true) {
+    const base = {
+        id: s.id,
+        name: s.name,
+        online: s.isConnected,
+        state: s.connectionState,
+        user: s.sock?.user || null,
+        phone: getConnectedPhone(s),
+        qrAvailable: Boolean(s.qrCodeString),
+        qrGeneratedAt: s.qrGeneratedAt,
+        connectedAt: s.connectedAt,
+        lastDisconnectReason: s.lastDisconnectReason,
+        webhookUrl: s.webhookUrl || null,
+        port: PORT,
+    };
+    if (includeQr) {
+        base.qr = s.qrCodeString;
+        base.qrDataUrl = s.qrCodeDataUrl;
+    }
+    return base;
+}
+
+function resolveSession(req) {
+    const requested = String(req.query?.session || req.body?.session || 'session1').trim();
+    return sessions.get(requested) || sessions.get('session1');
 }
 
 // Initialize Express App for Laravel REST Communication
@@ -93,122 +155,114 @@ const app = express();
 app.use(express.json());
 
 // -------------------------------------------------------------
-// WhatsApp Baileys Initialization
+// WhatsApp Baileys Initialization (Per Session)
 // -------------------------------------------------------------
-async function startWhatsAppBot() {
-    if (isStarting) return;
-    isStarting = true;
-    clearReconnectTimer();
+async function startWhatsAppSession(sessionId) {
+    const s = sessions.get(sessionId);
+    if (!s || s.isStarting) return;
+    s.isStarting = true;
+    clearReconnectTimer(s);
 
     try {
-        connectionState = 'connecting';
-        const sessionDir = SESSION_DIR;
-        if (!fs.existsSync(sessionDir)) {
-            fs.mkdirSync(sessionDir, { recursive: true });
+        s.connectionState = 'connecting';
+        if (!fs.existsSync(s.sessionDir)) {
+            fs.mkdirSync(s.sessionDir, { recursive: true });
         }
 
-        const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+        const { state, saveCreds } = await useMultiFileAuthState(s.sessionDir);
         const { version, isLatest } = await fetchLatestBaileysVersion();
-        console.log(`[Baileys] Starting WhatsApp client v${version.join('.')} (Latest: ${isLatest})`);
+        console.log(`[Baileys:${s.id}] Starting "${s.name}" v${version.join('.')} (Latest: ${isLatest})`);
 
-        sock = makeWASocket({
+        s.sock = makeWASocket({
             version,
             logger: pino({ level: 'silent' }),
-            printQRInTerminal: !PAIRING_NUMBER,
+            printQRInTerminal: false,
             auth: state,
-            browser: ['Luxenet Engine', 'Chrome', '1.0.0'],
+            browser: [`Luxenet ${s.id === 'session1' ? 'Engine' : 'Site2'}`, 'Chrome', '1.0.0'],
             syncFullHistory: false,
             generateHighQualityLinkPreview: true,
         });
 
-        // Handle Phone Pairing Code (if requested in .env without scanning QR)
-        if (PAIRING_NUMBER && !sock.authState.creds.registered) {
+        // Optional env-configured Phone Pairing Code
+        if (s.pairingNumber && !s.sock.authState.creds.registered) {
             setTimeout(async () => {
                 try {
-                    const code = await sock.requestPairingCode(PAIRING_NUMBER.replace(/[^0-9]/g, ''));
-                    console.log(`\n========================================`);
-                    console.log(`🔑 WHATSAPP PAIRING CODE: ${code}`);
-                    console.log(`Open WhatsApp > Linked Devices > Link with Phone Number and enter this code.`);
-                    console.log(`========================================\n`);
+                    const code = await s.sock.requestPairingCode(s.pairingNumber.replace(/[^0-9]/g, ''));
+                    console.log(`[Baileys:${s.id}] PAIRING CODE: ${code}`);
                 } catch (err) {
-                    console.error('[Baileys] Pairing code error:', err.message);
+                    console.error(`[Baileys:${s.id}] Pairing code error:`, err.message);
                 }
             }, 3000);
         }
 
-        // Save credentials when updated
-        sock.ev.on('creds.update', saveCreds);
+        s.sock.ev.on('creds.update', saveCreds);
 
-        // Connection Updates
-        sock.ev.on('connection.update', async (update) => {
+        s.sock.ev.on('connection.update', async (update) => {
             const { connection, lastDisconnect, qr } = update;
 
             if (qr) {
-                isConnected = false;
-                connectionState = 'qr_ready';
-                qrCodeString = qr;
-                qrCodeDataUrl = generateQrDataUrl(qr);
-                qrGeneratedAt = new Date().toISOString();
-                console.log('\n[Baileys] Scan the QR Code below with WhatsApp (or from Admin > WhatsApp Connect):');
-                qrcode.generate(qr, { small: true });
+                s.isConnected = false;
+                s.connectionState = 'qr_ready';
+                s.qrCodeString = qr;
+                s.qrCodeDataUrl = generateQrDataUrl(qr);
+                s.qrGeneratedAt = new Date().toISOString();
+                console.log(`\n[Baileys:${s.id}] QR ready for "${s.name}" — scan from Admin > WhatsApp Connect:`);
+                if (s.id === 'session1') {
+                    qrcode.generate(qr, { small: true });
+                }
             }
 
             if (connection === 'close') {
-                isConnected = false;
+                s.isConnected = false;
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
-                lastDisconnectReason = statusCode || 'unknown';
+                s.lastDisconnectReason = statusCode || 'unknown';
                 const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-                console.log(`[Baileys] Connection closed. Reason code: ${statusCode}. Reconnecting: ${shouldReconnect}`);
+                console.log(`[Baileys:${s.id}] Connection closed. Reason: ${statusCode}. Reconnecting: ${shouldReconnect}`);
 
                 if (shouldReconnect) {
-                    connectionState = 'disconnected';
-                    clearReconnectTimer();
-                    reconnectTimer = setTimeout(() => {
-                        startWhatsAppBot().catch(err => console.error('[Baileys] Reconnect error:', err.message));
+                    s.connectionState = 'disconnected';
+                    clearReconnectTimer(s);
+                    s.reconnectTimer = setTimeout(() => {
+                        startWhatsAppSession(s.id).catch(err => console.error(`[Baileys:${s.id}] Reconnect error:`, err.message));
                     }, 5000);
                 } else {
-                    connectionState = 'logged_out';
-                    qrCodeString = null;
-                    qrCodeDataUrl = null;
-                    qrGeneratedAt = null;
-                    console.log('[Baileys] Logged out. Use Admin > WhatsApp Connect to unlink/reset and scan a new QR code.');
+                    s.connectionState = 'logged_out';
+                    s.qrCodeString = null;
+                    s.qrCodeDataUrl = null;
+                    s.qrGeneratedAt = null;
+                    console.log(`[Baileys:${s.id}] Logged out. Use Admin > WhatsApp Connect to unlink/reset and scan a new QR.`);
                 }
             } else if (connection === 'open') {
-                isConnected = true;
-                connectionState = 'connected';
-                qrCodeString = null;
-                qrCodeDataUrl = null;
-                qrGeneratedAt = null;
-                connectedAt = new Date().toISOString();
-                lastDisconnectReason = null;
-                console.log('\n========================================');
-                console.log('✅ LUXENET WHATSAPP BOT CONNECTED!');
-                console.log(`📱 Connected as: ${getConnectedPhone() || 'Bot'}`);
-                console.log('========================================\n');
+                s.isConnected = true;
+                s.connectionState = 'connected';
+                s.qrCodeString = null;
+                s.qrCodeDataUrl = null;
+                s.qrGeneratedAt = null;
+                s.connectedAt = new Date().toISOString();
+                s.lastDisconnectReason = null;
+                console.log(`\n✅ [Baileys:${s.id}] "${s.name}" CONNECTED as +${getConnectedPhone(s) || 'Bot'}\n`);
             }
         });
 
         // Listen for Incoming Messages
-        sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        s.sock.ev.on('messages.upsert', async ({ messages, type }) => {
             if (type !== 'notify') return;
 
             for (const msg of messages) {
-                // Ignore messages from status broadcast or own messages
                 if (!msg.message || msg.key.fromMe || msg.key.remoteJid === 'status@broadcast') continue;
 
                 const isGroup = msg.key.remoteJid.endsWith('@g.us');
                 const chatJid = msg.key.remoteJid;
                 const senderJid = isGroup ? (msg.key.participant || chatJid) : chatJid;
                 const rawDigits = senderJid.replace(/[^0-9]/g, '');
-                const cleanPhone = resolvePhoneFromJid(senderJid, rawDigits, sessionDir);
+                const cleanPhone = resolvePhoneFromJid(senderJid, rawDigits, s.sessionDir);
                 const senderName = msg.pushName || 'Client';
 
                 if (!isGroup) {
-                    if (cleanPhone) jidMap.set(cleanPhone, chatJid);
-                    if (rawDigits) jidMap.set(rawDigits, chatJid);
+                    if (cleanPhone) s.jidMap.set(cleanPhone, chatJid);
+                    if (rawDigits) s.jidMap.set(rawDigits, chatJid);
                 }
 
-                // Extract message text content
                 let text = msg.message.conversation ||
                     msg.message.extendedTextMessage?.text ||
                     msg.message.imageMessage?.caption ||
@@ -216,171 +270,190 @@ async function startWhatsAppBot() {
 
                 if (!text.trim()) continue;
 
-                // In groups: only trigger if someone mentions the bot (@Luxenetworks or @bot)
                 if (isGroup) {
-                    const botJid = sock.user?.id ? (sock.user.id.split(':')[0] + '@s.whatsapp.net') : null;
+                    const botJid = s.sock.user?.id ? (s.sock.user.id.split(':')[0] + '@s.whatsapp.net') : null;
                     const mentionedJids = msg.message.extendedTextMessage?.contextInfo?.mentionedJid || [];
                     const isTagged = (botJid && mentionedJids.includes(botJid)) ||
                         text.toLowerCase().includes('@luxenet') ||
                         text.toLowerCase().includes('@bot');
 
-                    if (!isTagged) continue; // Ignore normal group conversations
-
-                    // Strip the tag from the text prompt
+                    if (!isTagged) continue;
                     text = text.replace(/@\S+/g, '').trim();
                     if (!text) text = 'hi';
                 }
 
-                console.log(`[WhatsApp Inbound] ${isGroup ? '[Group] ' : ''}From +${cleanPhone} (${senderName}): "${text}"`);
+                console.log(`[WhatsApp:${s.id}] ${isGroup ? '[Group] ' : ''}From +${cleanPhone} (${senderName}): "${text}"`);
+
+                if (!s.webhookUrl && !s.usePhpCliFallback) {
+                    continue;
+                }
 
                 try {
-                    // Show human-like "typing..." status
-                    await sock.sendPresenceUpdate('composing', chatJid);
+                    await s.sock.sendPresenceUpdate('composing', chatJid);
                     await delay(1200);
 
-                    // Forward incoming message to Laravel Backend (with direct PHP CLI fallback if LiteSpeed WAF returns 403)
                     let replyText = null;
-                    try {
-                        const response = await axios.post(LARAVEL_API_URL, {
-                            phone: cleanPhone,
-                            name: senderName,
-                            message: text,
-                        }, {
-                            timeout: 10000,
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+                    if (s.webhookUrl) {
+                        try {
+                            const response = await axios.post(s.webhookUrl, {
+                                session: s.id,
+                                phone: cleanPhone,
+                                name: senderName,
+                                message: text,
+                            }, {
+                                timeout: 10000,
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+                                }
+                            });
+                            replyText = response.data?.reply || null;
+                        } catch (httpErr) {
+                            if (s.usePhpCliFallback) {
+                                const cliResult = await processMessageViaPhpCli(cleanPhone, senderName, text);
+                                replyText = cliResult?.reply || null;
                             }
-                        });
-                        replyText = response.data?.reply || null;
-                    } catch (httpErr) {
+                        }
+                    } else if (s.usePhpCliFallback) {
                         const cliResult = await processMessageViaPhpCli(cleanPhone, senderName, text);
                         replyText = cliResult?.reply || null;
                     }
 
                     if (replyText) {
-                        await sock.sendMessage(chatJid, { text: replyText }, isGroup ? { quoted: msg } : {});
-                        console.log(`[WhatsApp Outbound] Replied to ${isGroup ? 'group for' : '+'} ${cleanPhone}`);
+                        await s.sock.sendMessage(chatJid, { text: replyText }, isGroup ? { quoted: msg } : {});
+                        console.log(`[WhatsApp:${s.id}] Replied to ${isGroup ? 'group for' : '+'} ${cleanPhone}`);
                     }
 
-                    await sock.sendPresenceUpdate('paused', chatJid);
+                    await s.sock.sendPresenceUpdate('paused', chatJid);
                 } catch (err) {
-                    console.error(`[Error] Processing message from +${cleanPhone}:`, err.message);
-                    if (err.response) {
-                        console.error('[Error Details]', err.response.data);
-                    }
+                    console.error(`[Error:${s.id}] Processing message from +${cleanPhone}:`, err.message);
                 }
             }
         });
     } finally {
-        isStarting = false;
+        s.isStarting = false;
     }
 }
 
-async function restartBotSession({ wipeAuth = false } = {}) {
-    clearReconnectTimer();
+async function restartBotSession(sessionId, { wipeAuth = false } = {}) {
+    const s = sessions.get(sessionId);
+    if (!s) throw new Error(`Unknown session: ${sessionId}`);
 
-    if (sock) {
+    clearReconnectTimer(s);
+
+    if (s.sock) {
         try {
-            if (wipeAuth && isConnected) {
-                await sock.logout();
+            if (wipeAuth && s.isConnected) {
+                await s.sock.logout();
             }
         } catch (err) {
-            console.warn('[Baileys] Logout warning:', err.message);
+            console.warn(`[Baileys:${s.id}] Logout warning:`, err.message);
         }
 
         try {
-            sock.ev.removeAllListeners();
-            sock.end(new Error('Admin requested restart'));
+            s.sock.ev.removeAllListeners();
+            s.sock.end(new Error('Admin requested restart'));
         } catch (err) {
             // Ignore close errors
         }
-        sock = null;
+        s.sock = null;
     }
 
-    isConnected = false;
-    qrCodeString = null;
-    qrCodeDataUrl = null;
-    qrGeneratedAt = null;
-    connectedAt = null;
-    connectionState = 'connecting';
+    s.isConnected = false;
+    s.qrCodeString = null;
+    s.qrCodeDataUrl = null;
+    s.qrGeneratedAt = null;
+    s.connectedAt = null;
+    s.connectionState = 'connecting';
 
-    if (wipeAuth && fs.existsSync(SESSION_DIR)) {
-        fs.rmSync(SESSION_DIR, { recursive: true, force: true });
+    if (wipeAuth && fs.existsSync(s.sessionDir)) {
+        fs.rmSync(s.sessionDir, { recursive: true, force: true });
     }
 
-    await startWhatsAppBot();
+    await startWhatsAppSession(s.id);
 }
 
 // -------------------------------------------------------------
-// REST API Endpoints (For Laravel & Admin Triggers)
+// REST API Endpoints (For Laravel & Multi-Website Triggers)
 // -------------------------------------------------------------
 
-// Health & Status
+// All Sessions Overview (with QR Data URLs)
+app.get('/sessions', (req, res) => {
+    const map = {};
+    for (const [id, s] of sessions.entries()) {
+        map[id] = serializeSession(s, true);
+    }
+    res.json({
+        sessions: map,
+        count: sessions.size,
+        port: PORT,
+    });
+});
+
+// Health & Status (defaults to session1; pass ?session=session2 for Website 2)
 app.get('/status', (req, res) => {
+    const s = resolveSession(req);
+    const all = {};
+    for (const [id, item] of sessions.entries()) {
+        all[id] = serializeSession(item, false);
+    }
     res.json({
-        online: isConnected,
-        state: connectionState,
-        user: sock?.user || null,
-        phone: getConnectedPhone(),
-        qrAvailable: Boolean(qrCodeString),
-        qrGeneratedAt,
-        connectedAt,
-        lastDisconnectReason,
-        port: PORT,
+        ...serializeSession(s, false),
+        sessions: all,
     });
 });
 
-// Live QR Code & Session State (Polled by Laravel Admin Panel)
+// Live QR Code & Session State
 app.get('/qr', (req, res) => {
+    const s = resolveSession(req);
+    const all = {};
+    for (const [id, item] of sessions.entries()) {
+        all[id] = serializeSession(item, true);
+    }
     res.json({
-        online: isConnected,
-        state: connectionState,
-        user: sock?.user || null,
-        phone: getConnectedPhone(),
-        qrAvailable: Boolean(qrCodeString),
-        qr: qrCodeString,
-        qrDataUrl: qrCodeDataUrl,
-        qrGeneratedAt,
-        connectedAt,
-        lastDisconnectReason,
-        port: PORT,
+        ...serializeSession(s, true),
+        sessions: all,
     });
 });
 
-// Force Reconnect / Refresh QR (preserves saved auth_session if still valid)
+// Force Reconnect / Refresh QR
 app.post('/reconnect', async (req, res) => {
+    const s = resolveSession(req);
     try {
-        await restartBotSession({ wipeAuth: false });
+        await restartBotSession(s.id, { wipeAuth: false });
         return res.json({
             success: true,
-            message: 'WhatsApp service reconnecting. A new QR code will appear shortly if not already linked.',
-            state: connectionState,
+            session: s.id,
+            message: `${s.name} is reconnecting. A new QR code will appear shortly if not already linked.`,
+            state: s.connectionState,
         });
     } catch (err) {
-        console.error('[Baileys] Reconnect failed:', err.message);
+        console.error(`[Baileys:${s.id}] Reconnect failed:`, err.message);
         return res.status(500).json({ success: false, error: err.message });
     }
 });
 
 // Unlink Current Device, Wipe Session & Generate Fresh QR
 app.post('/logout', async (req, res) => {
+    const s = resolveSession(req);
     try {
-        await restartBotSession({ wipeAuth: true });
+        await restartBotSession(s.id, { wipeAuth: true });
         return res.json({
             success: true,
-            message: 'WhatsApp session cleared. Scan the new QR code to link a device.',
-            state: connectionState,
+            session: s.id,
+            message: `${s.name} session cleared. Scan the new QR code to link a device.`,
+            state: s.connectionState,
         });
     } catch (err) {
-        console.error('[Baileys] Logout/reset failed:', err.message);
+        console.error(`[Baileys:${s.id}] Logout/reset failed:`, err.message);
         return res.status(500).json({ success: false, error: err.message });
     }
 });
 
-// Request 8-Digit Phone Pairing Code (Alternative to scanning QR)
+// Request 8-Digit Phone Pairing Code
 app.post('/pairing-code', async (req, res) => {
+    const s = resolveSession(req);
     const rawPhone = String(req.body?.phone || '').replace(/[^0-9]/g, '');
     if (rawPhone.length < 10 || rawPhone.length > 15) {
         return res.status(400).json({
@@ -389,27 +462,28 @@ app.post('/pairing-code', async (req, res) => {
         });
     }
 
-    if (isConnected) {
+    if (s.isConnected) {
         return res.status(400).json({
             success: false,
-            error: 'WhatsApp is already connected. Unlink the current session first to pair another number.',
+            error: `${s.name} is already connected. Unlink the current session first to pair another number.`,
         });
     }
 
     try {
-        if (!sock) {
-            await restartBotSession({ wipeAuth: false });
+        if (!s.sock) {
+            await restartBotSession(s.id, { wipeAuth: false });
             await delay(2000);
         }
 
-        const code = await sock.requestPairingCode(rawPhone);
+        const code = await s.sock.requestPairingCode(rawPhone);
         return res.json({
             success: true,
+            session: s.id,
             phone: rawPhone,
             code,
         });
     } catch (err) {
-        console.error('[Baileys] Pairing code request failed:', err.message);
+        console.error(`[Baileys:${s.id}] Pairing code request failed:`, err.message);
         return res.status(500).json({
             success: false,
             error: 'Could not generate pairing code: ' + err.message,
@@ -417,12 +491,8 @@ app.post('/pairing-code', async (req, res) => {
     }
 });
 
-// Map of clean numeric ID -> full WhatsApp JID (supports both @s.whatsapp.net and @lid)
-const jidMap = new Map();
-
 /**
- * Resolve a WhatsApp @lid JID (e.g. 109226017951841@lid) to its real phone number (e.g. 256763206676)
- * using Baileys' auth_session/lid-mapping-{lid}_reverse.json file when available.
+ * Resolve a WhatsApp @lid JID to its real phone number using Baileys' reverse mapping file.
  */
 function resolvePhoneFromJid(jid, rawDigits, sessionDir) {
     if (!jid || !jid.endsWith('@lid')) {
@@ -437,13 +507,13 @@ function resolvePhoneFromJid(jid, rawDigits, sessionDir) {
             }
         }
     } catch (e) {
-        // Fallback to rawDigits if reverse mapping cannot be read
+        // Fallback to rawDigits
     }
     return rawDigits;
 }
 
 /**
- * Direct local PHP CLI bridge to Laravel's WhatsAppBotBrainService when LiteSpeed WAF blocks HTTP POST /api/whatsapp/incoming with 403.
+ * Direct local PHP CLI bridge to Laravel's WhatsAppBotBrainService when LiteSpeed WAF blocks HTTP POST.
  */
 function processMessageViaPhpCli(phone, name, message) {
     return new Promise((resolve, reject) => {
@@ -478,37 +548,49 @@ function processMessageViaPhpCli(phone, name, message) {
     });
 }
 
-// Send Message Endpoint (Called by Laravel /admin or webhook)
+// Send Message Endpoint (pass optional "session": "session2" for Website 2; defaults to "session1")
 app.post('/send', async (req, res) => {
+    const s = resolveSession(req);
     const { to, message } = req.body;
 
     if (!to || !message) {
         return res.status(400).json({ success: false, error: 'Parameters "to" and "message" are required.' });
     }
 
-    if (!isConnected || !sock) {
-        return res.status(503).json({ success: false, error: 'WhatsApp service is not currently connected.' });
+    if (!s.isConnected || !s.sock) {
+        return res.status(503).json({
+            success: false,
+            session: s.id,
+            error: `WhatsApp ${s.name} (${s.id}) is not currently connected.`,
+        });
     }
 
     try {
-        const cleanTo = to.replace(/[^0-9]/g, '');
-        const jid = jidMap.get(cleanTo) || (cleanTo.length >= 14 ? `${cleanTo}@lid` : `${cleanTo}@s.whatsapp.net`);
+        const cleanTo = String(to).replace(/[^0-9]/g, '');
+        const jid = s.jidMap.get(cleanTo) || (cleanTo.length >= 14 ? `${cleanTo}@lid` : `${cleanTo}@s.whatsapp.net`);
 
-        await sock.sendPresenceUpdate('composing', jid);
+        await s.sock.sendPresenceUpdate('composing', jid);
         await delay(800);
-        await sock.sendMessage(jid, { text: message });
-        await sock.sendPresenceUpdate('paused', jid);
+        await s.sock.sendMessage(jid, { text: message });
+        await s.sock.sendPresenceUpdate('paused', jid);
 
-        return res.json({ success: true, to: cleanTo, jid, timestamp: new Date().toISOString() });
+        return res.json({
+            success: true,
+            session: s.id,
+            to: cleanTo,
+            jid,
+            timestamp: new Date().toISOString(),
+        });
     } catch (err) {
-        console.error('[Error] Sending message via REST API:', err.message);
-        return res.status(500).json({ success: false, error: err.message });
+        console.error(`[Error:${s.id}] Sending message via REST API:`, err.message);
+        return res.status(500).json({ success: false, session: s.id, error: err.message });
     }
 });
 
-// Start the Express Server
+// Start the Express Server & Both WhatsApp Sessions
 app.listen(PORT, () => {
-    console.log(`[Server] WhatsApp REST API running on http://127.0.0.1:${PORT}`);
-    startWhatsAppBot().catch(err => console.error('[Fatal Error] Starting WhatsApp bot:', err));
+    console.log(`[Server] Multi-Session WhatsApp REST API running on http://127.0.0.1:${PORT} (2 sessions enabled)`);
+    for (const sessionId of sessions.keys()) {
+        startWhatsAppSession(sessionId).catch(err => console.error(`[Fatal Error:${sessionId}]`, err));
+    }
 });
-

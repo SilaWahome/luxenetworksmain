@@ -14,8 +14,14 @@ class WhatsAppConnectionController extends Controller
         return rtrim((string) config('services.whatsapp.bot_url', env('WHATSAPP_BOT_URL', 'http://127.0.0.1:3001')), '/');
     }
 
+    private function resolveSession(Request $request): string
+    {
+        $session = (string) $request->input('session', 'session1');
+        return in_array($session, ['session1', 'session2'], true) ? $session : 'session1';
+    }
+
     /**
-     * Render the Admin WhatsApp QR Scanner & Server Sync page.
+     * Render the Admin WhatsApp QR Scanner & Multi-Session Server Sync page.
      */
     public function index()
     {
@@ -26,20 +32,22 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Poll the live status & QR code SVG from the Baileys WhatsApp server.
+     * Poll live status & QR code SVGs for both WhatsApp sessions.
      */
-    public function status()
+    public function status(Request $request)
     {
         $botUrl = $this->botUrl();
+        $session = $this->resolveSession($request);
 
         try {
-            $response = Http::timeout(4)->get("{$botUrl}/qr");
+            $response = Http::timeout(4)->get("{$botUrl}/qr", ['session' => $session]);
 
             if ($response->successful()) {
                 $data = $response->json() ?? [];
                 return response()->json(array_merge([
                     'reachable' => true,
                     'botUrl'    => $botUrl,
+                    'session'   => $session,
                 ], $data));
             }
 
@@ -47,6 +55,7 @@ class WhatsAppConnectionController extends Controller
                 'reachable' => false,
                 'online'    => false,
                 'state'     => 'error',
+                'session'   => $session,
                 'botUrl'    => $botUrl,
                 'message'   => 'WhatsApp server responded with HTTP ' . $response->status(),
             ], 502);
@@ -55,6 +64,7 @@ class WhatsAppConnectionController extends Controller
                 'reachable' => false,
                 'online'    => false,
                 'state'     => 'offline',
+                'session'   => $session,
                 'botUrl'    => $botUrl,
                 'message'   => 'WhatsApp server is not reachable at ' . $botUrl,
             ]);
@@ -62,17 +72,18 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Trigger a soft reconnect / QR refresh on the WhatsApp server.
+     * Trigger a soft reconnect / QR refresh for the selected WhatsApp session.
      */
-    public function reconnect()
+    public function reconnect(Request $request)
     {
         $botUrl = $this->botUrl();
+        $session = $this->resolveSession($request);
 
         try {
-            $response = Http::timeout(10)->post("{$botUrl}/reconnect");
+            $response = Http::timeout(10)->post("{$botUrl}/reconnect", ['session' => $session]);
             return response()->json($response->json() ?? ['success' => $response->successful()], $response->status());
         } catch (\Throwable $e) {
-            Log::warning('Admin WhatsApp reconnect failed: ' . $e->getMessage());
+            Log::warning("Admin WhatsApp reconnect ({$session}) failed: " . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'error'   => 'Could not reach WhatsApp server at ' . $botUrl,
@@ -81,17 +92,18 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Unlink current WhatsApp device, clear auth_session, and generate a new QR code.
+     * Unlink current WhatsApp device for the selected session, clear its auth folder, and generate a fresh QR.
      */
-    public function logout()
+    public function logout(Request $request)
     {
         $botUrl = $this->botUrl();
+        $session = $this->resolveSession($request);
 
         try {
-            $response = Http::timeout(15)->post("{$botUrl}/logout");
+            $response = Http::timeout(15)->post("{$botUrl}/logout", ['session' => $session]);
             return response()->json($response->json() ?? ['success' => $response->successful()], $response->status());
         } catch (\Throwable $e) {
-            Log::warning('Admin WhatsApp logout failed: ' . $e->getMessage());
+            Log::warning("Admin WhatsApp logout ({$session}) failed: " . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'error'   => 'Could not reach WhatsApp server at ' . $botUrl,
@@ -100,24 +112,27 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Request an 8-digit phone pairing code as an alternative to scanning QR.
+     * Request an 8-digit phone pairing code for the selected session.
      */
     public function pairingCode(Request $request)
     {
         $data = $request->validate([
-            'phone' => 'required|string|min:10|max:20',
+            'phone'   => 'required|string|min:10|max:20',
+            'session' => 'nullable|in:session1,session2',
         ]);
 
         $botUrl = $this->botUrl();
+        $session = $this->resolveSession($request);
         $cleanPhone = preg_replace('/[^0-9]/', '', $data['phone']);
 
         try {
             $response = Http::timeout(15)->post("{$botUrl}/pairing-code", [
-                'phone' => $cleanPhone,
+                'session' => $session,
+                'phone'   => $cleanPhone,
             ]);
             return response()->json($response->json() ?? ['success' => $response->successful()], $response->status());
         } catch (\Throwable $e) {
-            Log::warning('Admin WhatsApp pairing code failed: ' . $e->getMessage());
+            Log::warning("Admin WhatsApp pairing code ({$session}) failed: " . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'error'   => 'Could not reach WhatsApp server at ' . $botUrl,
@@ -126,20 +141,23 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Send a quick test message to verify the synced WhatsApp connection.
+     * Send a quick test message from the selected session.
      */
     public function testMessage(Request $request)
     {
         $data = $request->validate([
             'phone'   => 'required|string|min:10|max:20',
             'message' => 'required|string|max:1000',
+            'session' => 'nullable|in:session1,session2',
         ]);
 
         $botUrl = $this->botUrl();
+        $session = $this->resolveSession($request);
         $cleanPhone = preg_replace('/[^0-9]/', '', $data['phone']);
 
         try {
             $response = Http::timeout(10)->post("{$botUrl}/send", [
+                'session' => $session,
                 'to'      => $cleanPhone,
                 'message' => $data['message'],
             ]);
@@ -147,7 +165,7 @@ class WhatsAppConnectionController extends Controller
             if ($response->successful()) {
                 return response()->json([
                     'success' => true,
-                    'message' => 'Test message sent to +' . $cleanPhone . '!',
+                    'message' => "Test message sent via {$session} to +{$cleanPhone}!",
                 ]);
             }
 
@@ -156,7 +174,7 @@ class WhatsAppConnectionController extends Controller
                 'error'   => $response->json('error') ?? ('WhatsApp server returned HTTP ' . $response->status()),
             ], $response->status() >= 400 ? $response->status() : 502);
         } catch (\Throwable $e) {
-            Log::warning('Admin WhatsApp test message failed: ' . $e->getMessage());
+            Log::warning("Admin WhatsApp test message ({$session}) failed: " . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'error'   => 'Could not reach WhatsApp server at ' . $botUrl,

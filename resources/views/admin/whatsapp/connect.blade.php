@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'WhatsApp Server Sync & QR Scanner')
+@section('title', 'WhatsApp Server Sync & QR Scanner (2 Sessions)')
 
 @section('content')
 <div class="flex items-center md:justify-between flex-wrap gap-3 mb-6">
@@ -9,7 +9,7 @@
             <i class="ti ti-qrcode text-emerald-600 text-2xl"></i>
             WhatsApp Server Sync &amp; QR Code Scanner
         </h4>
-        <p class="text-xs text-default-500">Link your WhatsApp account to the Luxenet Baileys server by scanning the live QR code below.</p>
+        <p class="text-xs text-default-500">Manage and scan QR codes for both active WhatsApp website sessions running on this server.</p>
     </div>
 
     <div class="flex items-center gap-3">
@@ -23,6 +23,47 @@
     </div>
 </div>
 
+<!-- Dual-Session Selector Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <button type="button" id="tab-session1" onclick="selectSession('session1')"
+        class="text-left card p-4 border-2 border-emerald-500 bg-emerald-50/40 transition-all hover:shadow-md cursor-pointer">
+        <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="size-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg font-bold">1</span>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h5 id="cardName-session1" class="font-bold text-sm text-default-900">Website 1 (Luxenet)</h5>
+                        <code class="text-[10px] px-1.5 py-0.5 rounded bg-default-100 text-default-600 font-mono">session1</code>
+                    </div>
+                    <p id="cardPhone-session1" class="text-xs text-default-500 font-mono mt-0.5">Checking...</p>
+                </div>
+            </div>
+            <span id="cardBadge-session1" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+                <span class="size-2 rounded-full bg-gray-400"></span> Checking
+            </span>
+        </div>
+    </button>
+
+    <button type="button" id="tab-session2" onclick="selectSession('session2')"
+        class="text-left card p-4 border-2 border-default-200 bg-white transition-all hover:shadow-md cursor-pointer">
+        <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="size-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg font-bold">2</span>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h5 id="cardName-session2" class="font-bold text-sm text-default-900">Website 2</h5>
+                        <code class="text-[10px] px-1.5 py-0.5 rounded bg-default-100 text-default-600 font-mono">session2</code>
+                    </div>
+                    <p id="cardPhone-session2" class="text-xs text-default-500 font-mono mt-0.5">Checking...</p>
+                </div>
+            </div>
+            <span id="cardBadge-session2" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+                <span class="size-2 rounded-full bg-gray-400"></span> Checking
+            </span>
+        </div>
+    </button>
+</div>
+
 <!-- Toast / Feedback Banner -->
 <div id="waAlertBanner" class="hidden mb-5 rounded-lg p-3.5 text-xs font-semibold border flex items-center justify-between gap-3" role="status" aria-live="polite">
     <span id="waAlertText"></span>
@@ -30,7 +71,7 @@
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- Left Column: Live QR Code / Connected Device -->
+    <!-- Left Column: Live QR Code / Connected Device for Selected Session -->
     <div class="lg:col-span-7 flex flex-col gap-6">
         <div class="card border border-default-200 overflow-hidden">
             <div class="card-header border-b border-default-200 p-4 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-emerald-50/60 via-white to-white">
@@ -39,7 +80,9 @@
                         <i class="ti ti-brand-whatsapp"></i>
                     </span>
                     <div>
-                        <h5 class="font-bold text-sm text-default-900">Device Linking &amp; Sync</h5>
+                        <h5 class="font-bold text-sm text-default-900">
+                            <span id="activeSessionTitle">Website 1 (Luxenet)</span> — Device Linking &amp; Sync
+                        </h5>
                         <p class="text-[11px] text-default-500">Auto-refreshes every 3 seconds while awaiting scan.</p>
                     </div>
                 </div>
@@ -98,7 +141,7 @@
                         <i class="ti ti-circle-check text-4xl"></i>
                     </div>
                     <h5 class="text-lg font-bold text-emerald-900 mb-1">WhatsApp Synced &amp; Online</h5>
-                    <p class="text-xs text-default-600 mb-4">Your WhatsApp service is actively connected to the server and handling automated replies &amp; admin notifications.</p>
+                    <p class="text-xs text-default-600 mb-4">This session is actively connected to the server and ready to send &amp; receive messages.</p>
 
                     <div class="inline-flex flex-wrap items-center justify-center gap-4 px-5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 mb-5 text-left">
                         <div>
@@ -148,10 +191,9 @@
                         </p>
 
                         <div class="text-left max-w-lg mx-auto bg-gray-900 text-gray-100 rounded-lg p-3.5 text-[11px] font-mono mb-4 space-y-1">
-                            <div class="text-gray-400"># Start the WhatsApp bot server:</div>
-                            <div>cd whatsapp-bot &amp;&amp; npm start</div>
-                            <div class="text-gray-400 pt-1"># Or keep it running in the background with PM2:</div>
-                            <div>pm2 start whatsapp-bot/index.js --name luxenet-whatsapp</div>
+                            <div class="text-gray-400"># Restart the WhatsApp bot server:</div>
+                            <div>fuser -k 3001/tcp 2&gt;/dev/null || true</div>
+                            <div>cd whatsapp-bot &amp;&amp; pm2 start index.js --name luxenet-whatsapp</div>
                         </div>
 
                         <button type="button" onclick="pollWhatsAppStatus(true)" class="px-4 py-2 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 inline-flex items-center gap-1.5">
@@ -193,7 +235,7 @@
         </div>
     </div>
 
-    <!-- Right Column: Server Diagnostics & Quick Test -->
+    <!-- Right Column: Server Diagnostics, Multi-Site API & Quick Test -->
     <div class="lg:col-span-5 flex flex-col gap-6">
         <!-- Server Info Card -->
         <div class="card border border-default-200">
@@ -203,6 +245,10 @@
                 </h5>
             </div>
             <div class="card-body p-4 space-y-3 text-xs">
+                <div class="flex items-center justify-between py-1.5 border-b border-default-100">
+                    <span class="text-default-500">Selected Session</span>
+                    <code id="diagSessionId" class="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">session1</code>
+                </div>
                 <div class="flex items-center justify-between py-1.5 border-b border-default-100">
                     <span class="text-default-500">Gateway Endpoint</span>
                     <code class="font-mono text-default-800 bg-default-100 px-2 py-0.5 rounded">{{ $botUrl }}</code>
@@ -214,10 +260,6 @@
                 <div class="flex items-center justify-between py-1.5 border-b border-default-100">
                     <span class="text-default-500">Session State</span>
                     <span id="diagState" class="font-mono font-semibold text-default-700">-</span>
-                </div>
-                <div class="flex items-center justify-between py-1.5 border-b border-default-100">
-                    <span class="text-default-500">Admin Alert Number</span>
-                    <span class="font-mono text-default-800">+{{ $adminNumber }}</span>
                 </div>
                 <div class="flex items-center justify-between py-1.5">
                     <span class="text-default-500">Last Sync Check</span>
@@ -246,10 +288,28 @@
                     </div>
                     <button type="submit" id="btnSendTest" disabled
                         class="w-full px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5">
-                        <i class="ti ti-brand-whatsapp text-sm"></i> Send Test WhatsApp Message
+                        <i class="ti ti-brand-whatsapp text-sm"></i> Send Test via <span id="btnSendTestSession">session1</span>
                     </button>
-                    <p id="testDisabledHint" class="text-[11px] text-default-500 text-center">Connect WhatsApp above to enable test messages.</p>
+                    <p id="testDisabledHint" class="text-[11px] text-default-500 text-center">Connect this session above to enable test messages.</p>
                 </form>
+            </div>
+        </div>
+
+        <!-- Website 2 Integration Snippet -->
+        <div class="card border border-default-200">
+            <div class="card-header border-b border-default-200 p-4">
+                <h5 class="font-bold text-sm text-default-900 flex items-center gap-2">
+                    <i class="ti ti-code text-blue-600"></i> Second Website Integration
+                </h5>
+            </div>
+            <div class="card-body p-4 text-xs space-y-2 text-default-600">
+                <p>To send WhatsApp messages from your <strong>2nd website</strong>, POST to <code class="font-mono bg-default-100 px-1.5 py-0.5 rounded">{{ $botUrl }}/send</code> with <code class="font-mono bg-default-100 px-1.5 py-0.5 rounded">"session": "session2"</code>:</p>
+                <pre class="bg-gray-900 text-gray-100 rounded-lg p-3 text-[11px] font-mono overflow-x-auto">{
+  "session": "session2",
+  "to": "256763206676",
+  "message": "Hello from Website 2!"
+}</pre>
+                <p class="text-[11px] text-default-500">Optional: set <code class="font-mono">WA_SESSION_2_NAME</code> and <code class="font-mono">LARAVEL_API_URL_2</code> in <code class="font-mono">whatsapp-bot/.env</code> to customize the label and incoming webhook for Website 2.</p>
             </div>
         </div>
     </div>
@@ -263,9 +323,9 @@
                 <i class="ti ti-alert-triangle text-xl"></i>
             </div>
             <div>
-                <h6 class="text-sm font-bold text-default-900">Unlink Current WhatsApp Device?</h6>
+                <h6 class="text-sm font-bold text-default-900">Unlink <span id="unlinkSessionName">Session</span>?</h6>
                 <p class="text-xs text-default-600 mt-1">
-                    This will log out the currently linked WhatsApp account, clear the saved server session, and generate a brand-new QR code to scan.
+                    This will log out only the selected WhatsApp session, clear its saved server credentials, and generate a brand-new QR code without affecting the other session.
                 </p>
             </div>
         </div>
@@ -292,8 +352,33 @@
     };
     const CSRF_TOKEN = "{{ csrf_token() }}";
 
+    let activeSession = 'session1';
+    let lastSessionsMap = {};
     let pollTimer = null;
     let currentOnline = false;
+
+    function selectSession(sessionId) {
+        activeSession = sessionId;
+        document.getElementById('diagSessionId').textContent = sessionId;
+        document.getElementById('btnSendTestSession').textContent = sessionId;
+        document.getElementById('pairingResultBox').classList.add('hidden');
+
+        ['session1', 'session2'].forEach((id) => {
+            const tab = document.getElementById('tab-' + id);
+            if (!tab) return;
+            if (id === activeSession) {
+                tab.className = 'text-left card p-4 border-2 border-emerald-500 bg-emerald-50/40 transition-all hover:shadow-md cursor-pointer';
+            } else {
+                tab.className = 'text-left card p-4 border-2 border-default-200 bg-white transition-all hover:shadow-md cursor-pointer';
+            }
+        });
+
+        if (lastSessionsMap[activeSession]) {
+            renderActiveSession(lastSessionsMap[activeSession]);
+        } else {
+            pollWhatsAppStatus(false);
+        }
+    }
 
     function showWaAlert(type, message) {
         const banner = document.getElementById('waAlertBanner');
@@ -327,6 +412,41 @@
         text.textContent = label;
     }
 
+    function updateSessionCardSummary(id, info) {
+        const nameEl = document.getElementById('cardName-' + id);
+        const phoneEl = document.getElementById('cardPhone-' + id);
+        const badgeEl = document.getElementById('cardBadge-' + id);
+        if (!nameEl || !phoneEl || !badgeEl) return;
+
+        if (!info) {
+            phoneEl.textContent = 'Service offline';
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-100 text-red-700';
+            badgeEl.innerHTML = '<span class="size-2 rounded-full bg-red-500"></span> Offline';
+            return;
+        }
+
+        if (info.name) nameEl.textContent = info.name;
+
+        if (info.online) {
+            const phone = info.phone || (info.user?.id ? info.user.id.split(':')[0] : 'Linked');
+            phoneEl.textContent = phone ? '+' + phone : 'Connected';
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+            badgeEl.innerHTML = '<span class="size-2 rounded-full bg-emerald-500"></span> Connected';
+        } else if (info.qrAvailable) {
+            phoneEl.textContent = 'Ready to scan QR';
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+            badgeEl.innerHTML = '<span class="size-2 rounded-full bg-amber-500 animate-pulse"></span> Scan QR';
+        } else if (info.state === 'logged_out') {
+            phoneEl.textContent = 'Logged out';
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+            badgeEl.innerHTML = '<span class="size-2 rounded-full bg-amber-500"></span> Logged Out';
+        } else {
+            phoneEl.textContent = 'Connecting...';
+            badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700';
+            badgeEl.innerHTML = '<span class="size-2 rounded-full bg-blue-500 animate-pulse"></span> Starting';
+        }
+    }
+
     function formatIsoTime(iso) {
         if (!iso) return '-';
         try {
@@ -336,12 +456,55 @@
         }
     }
 
+    function renderActiveSession(info) {
+        if (!info) return;
+
+        document.getElementById('activeSessionTitle').textContent = info.name || activeSession;
+        document.getElementById('unlinkSessionName').textContent = info.name || activeSession;
+        document.getElementById('diagState').textContent = info.state || (info.online ? 'connected' : 'connecting');
+
+        if (info.online) {
+            currentOnline = true;
+            showOnlyState('stateConnected');
+            updateHeaderBadge('bg-emerald-100 text-emerald-800', 'bg-emerald-500', (info.name || activeSession) + ': Connected');
+
+            const phone = info.phone || (info.user?.id ? info.user.id.split(':')[0] : 'Linked');
+            document.getElementById('waConnectedPhone').textContent = phone ? '+' + phone : 'Linked';
+            document.getElementById('waConnectedName').textContent = info.user?.name || info.name || 'WhatsApp';
+            document.getElementById('waConnectedSince').textContent = formatIsoTime(info.connectedAt);
+
+            toggleTestAndPairing(true);
+        } else if (info.qrAvailable && info.qrDataUrl) {
+            currentOnline = false;
+            showOnlyState('stateQrReady');
+            updateHeaderBadge('bg-amber-100 text-amber-800', 'bg-amber-500 animate-pulse', (info.name || activeSession) + ': Scan QR');
+
+            const qrImg = document.getElementById('waQrImage');
+            if (qrImg.src !== info.qrDataUrl) {
+                qrImg.src = info.qrDataUrl;
+            }
+            document.getElementById('waQrTimestamp').textContent = 'QR generated: ' + formatIsoTime(info.qrGeneratedAt);
+
+            toggleTestAndPairing(false);
+        } else if (info.state === 'logged_out') {
+            currentOnline = false;
+            showOnlyState('stateLoggedOut');
+            updateHeaderBadge('bg-amber-100 text-amber-800', 'bg-amber-500', (info.name || activeSession) + ': Logged Out');
+            toggleTestAndPairing(false);
+        } else {
+            currentOnline = false;
+            showOnlyState('stateLoading');
+            updateHeaderBadge('bg-blue-100 text-blue-700', 'bg-blue-500 animate-pulse', 'Generating QR...');
+            toggleTestAndPairing(false);
+        }
+    }
+
     async function pollWhatsAppStatus(manual = false) {
         const btn = document.getElementById('btnRefreshStatus');
         if (manual && btn) btn.disabled = true;
 
         try {
-            const res = await fetch(WA_ROUTES.status, {
+            const res = await fetch(WA_ROUTES.status + '?session=' + encodeURIComponent(activeSession), {
                 headers: { 'Accept': 'application/json' },
                 cache: 'no-store',
             });
@@ -351,6 +514,9 @@
 
             if (!data.reachable) {
                 currentOnline = false;
+                lastSessionsMap = {};
+                updateSessionCardSummary('session1', null);
+                updateSessionCardSummary('session2', null);
                 showOnlyState('stateOffline');
                 updateHeaderBadge('bg-red-100 text-red-700', 'bg-red-500', 'Service Offline');
                 document.getElementById('diagReachable').textContent = 'No (Offline)';
@@ -364,45 +530,21 @@
 
             document.getElementById('diagReachable').textContent = 'Yes (Online)';
             document.getElementById('diagReachable').className = 'font-semibold text-emerald-600';
-            document.getElementById('diagState').textContent = data.state || (data.online ? 'connected' : 'connecting');
 
-            if (data.online) {
-                currentOnline = true;
-                showOnlyState('stateConnected');
-                updateHeaderBadge('bg-emerald-100 text-emerald-800', 'bg-emerald-500', 'Synced & Connected');
+            if (data.sessions) {
+                lastSessionsMap = data.sessions;
+                updateSessionCardSummary('session1', data.sessions.session1);
+                updateSessionCardSummary('session2', data.sessions.session2);
+                const activeInfo = data.sessions[activeSession] || data;
+                renderActiveSession(activeInfo);
 
-                const phone = data.phone || (data.user?.id ? data.user.id.split(':')[0] : 'Linked');
-                document.getElementById('waConnectedPhone').textContent = phone ? '+' + phone : 'Linked';
-                document.getElementById('waConnectedName').textContent = data.user?.name || 'Luxenet WhatsApp';
-                document.getElementById('waConnectedSince').textContent = formatIsoTime(data.connectedAt);
-
-                toggleTestAndPairing(true);
-                scheduleNextPoll(10000);
-            } else if (data.qrAvailable && data.qrDataUrl) {
-                currentOnline = false;
-                showOnlyState('stateQrReady');
-                updateHeaderBadge('bg-amber-100 text-amber-800', 'bg-amber-500 animate-pulse', 'Waiting for QR Scan');
-
-                const qrImg = document.getElementById('waQrImage');
-                if (qrImg.src !== data.qrDataUrl) {
-                    qrImg.src = data.qrDataUrl;
-                }
-                document.getElementById('waQrTimestamp').textContent = 'QR generated: ' + formatIsoTime(data.qrGeneratedAt);
-
-                toggleTestAndPairing(false);
-                scheduleNextPoll(3000);
-            } else if (data.state === 'logged_out') {
-                currentOnline = false;
-                showOnlyState('stateLoggedOut');
-                updateHeaderBadge('bg-amber-100 text-amber-800', 'bg-amber-500', 'Logged Out');
-                toggleTestAndPairing(false);
-                scheduleNextPoll(5000);
+                const anyAwaiting = Object.values(data.sessions).some((s) => !s.online);
+                scheduleNextPoll(anyAwaiting ? 3000 : 10000);
             } else {
-                currentOnline = false;
-                showOnlyState('stateLoading');
-                updateHeaderBadge('bg-blue-100 text-blue-700', 'bg-blue-500 animate-pulse', 'Generating QR...');
-                toggleTestAndPairing(false);
-                scheduleNextPoll(2500);
+                lastSessionsMap[activeSession] = data;
+                updateSessionCardSummary(activeSession, data);
+                renderActiveSession(data);
+                scheduleNextPoll(data.online ? 10000 : 3000);
             }
         } catch (err) {
             currentOnline = false;
@@ -435,15 +577,17 @@
     async function triggerReconnect() {
         const btn = document.getElementById('btnReconnect');
         btn.disabled = true;
-        showWaAlert('info', 'Reconnecting WhatsApp server...');
+        showWaAlert('info', 'Reconnecting ' + activeSession + '...');
 
         try {
             const res = await fetch(WA_ROUTES.reconnect, {
                 method: 'POST',
                 headers: {
+                    'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': CSRF_TOKEN,
                     'Accept': 'application/json',
                 },
+                body: JSON.stringify({ session: activeSession }),
             });
             const data = await res.json();
             if (res.ok && data.success) {
@@ -464,7 +608,7 @@
         const dialog = document.getElementById('unlinkConfirmDialog');
         if (dialog && typeof dialog.showModal === 'function') {
             dialog.showModal();
-        } else if (confirm('Unlink the current WhatsApp device and generate a new QR code?')) {
+        } else if (confirm('Unlink ' + activeSession + ' and generate a new QR code?')) {
             triggerLogout(true);
         }
     }
@@ -476,16 +620,18 @@
 
     async function triggerLogout(skipDialogClose = false) {
         if (!skipDialogClose) closeUnlinkDialog();
-        showWaAlert('info', 'Clearing WhatsApp session and generating a fresh QR code...');
+        showWaAlert('info', 'Clearing ' + activeSession + ' and generating a fresh QR code...');
         showOnlyState('stateLoading');
 
         try {
             const res = await fetch(WA_ROUTES.logout, {
                 method: 'POST',
                 headers: {
+                    'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': CSRF_TOKEN,
                     'Accept': 'application/json',
                 },
+                body: JSON.stringify({ session: activeSession }),
             });
             const data = await res.json();
             if (res.ok && data.success) {
@@ -520,13 +666,13 @@
                     'X-CSRF-TOKEN': CSRF_TOKEN,
                     'Accept': 'application/json',
                 },
-                body: JSON.stringify({ phone }),
+                body: JSON.stringify({ session: activeSession, phone }),
             });
             const data = await res.json();
             if (res.ok && data.success && data.code) {
                 codeEl.textContent = data.code;
                 box.classList.remove('hidden');
-                showWaAlert('success', 'Pairing code generated for +' + data.phone + '. Enter it in WhatsApp on your phone.');
+                showWaAlert('success', 'Pairing code generated for ' + activeSession + ' (+' + data.phone + ').');
             } else {
                 showWaAlert('error', data.error || 'Could not generate pairing code.');
             }
@@ -554,7 +700,7 @@
                     'X-CSRF-TOKEN': CSRF_TOKEN,
                     'Accept': 'application/json',
                 },
-                body: JSON.stringify({ phone, message }),
+                body: JSON.stringify({ session: activeSession, phone, message }),
             });
             const data = await res.json();
             if (res.ok && data.success) {

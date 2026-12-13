@@ -1,5 +1,6 @@
 node_modules/
 auth_session/
+auth_session_site2/
 .env
 .DS_Store
 
