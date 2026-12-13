@@ -85,6 +85,18 @@
 
                         <li class="menu-item">
                             <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium text-default-600 transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ route('admin.dashboard') }}#vps-orders">
+                                <i class="ti ti-server text-xl"></i>
+                                VPS Orders
+                                @php $vpsCount = \App\Models\VpsOrder::where('status','pending')->count(); @endphp
+                                @if($vpsCount > 0)
+                                    <span class="ms-auto inline-flex items-center justify-center size-5 rounded-full text-xs font-bold bg-red-500 text-white">{{ $vpsCount }}</span>
+                                @endif
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium text-default-600 transition-all hover:bg-primary/5 hover:text-primary"
                                 href="{{ route('admin.meet-greet.index') }}">
                                 <i class="ti ti-camera text-xl"></i>
                                 Meet & Greet Mgmt
@@ -124,6 +136,30 @@
                         </li>
 
                         <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.inquiries.*') ? 'bg-primary/5 text-primary' : 'text-default-600' }} transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ route('admin.inquiries.index') }}">
+                                <i class="ti ti-brand-whatsapp text-xl text-green-500"></i>
+                                WhatsApp Leads
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.whatsapp.*') ? 'bg-primary/5 text-primary' : 'text-default-600' }} transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ route('admin.whatsapp.connect') }}">
+                                <i class="ti ti-qrcode text-xl text-emerald-600"></i>
+                                WhatsApp Connect (QR)
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium text-default-600 transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ route('admin.dashboard') }}#whatsapp-payments">
+                                <i class="ti ti-cash text-xl text-emerald-600"></i>
+                                WhatsApp Payments
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
                             <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.subscribers.*') ? 'bg-primary/5 text-primary' : 'text-default-600' }} transition-all hover:bg-primary/5 hover:text-primary"
                                 href="{{ route('admin.subscribers.index') }}">
                                 <i class="ti ti-users-group text-xl"></i>
@@ -149,10 +185,26 @@
                         </li>
 
                         <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium text-default-600 transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ url('/admin#vps-orders') }}">
+                                <i class="ti ti-server text-xl"></i>
+                                VPS Cloud Orders
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
                             <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.invoices.index') ? 'bg-primary/5 text-primary' : 'text-default-600' }} transition-all hover:bg-primary/5 hover:text-primary"
                                 href="{{ route('admin.invoices.index') }}">
                                 <i class="ti ti-receipt-2 text-xl"></i>
                                 Financial Mgmt
+                            </a>
+                        </li>
+
+                        <li class="menu-item">
+                            <a class="group flex items-center gap-x-3.5 rounded-md px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.domains.*') ? 'bg-primary/5 text-primary' : 'text-default-600' }} transition-all hover:bg-primary/5 hover:text-primary"
+                                href="{{ route('admin.domains.index') }}">
+                                <i class="ti ti-world text-xl"></i>
+                                Domain Orders
                             </a>
                         </li>
 

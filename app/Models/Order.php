@@ -11,8 +11,14 @@ class Order extends Model
     protected $fillable = [
         'user_id',
         'total_amount',
+        'currency',
         'status',
         'paystack_reference',
+        'payment_reference',
+        'payment_provider',
+        'phone',
+        'email',
+        'customer_name',
         'paid_at',
         'notes',
     ];

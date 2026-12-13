@@ -10,6 +10,7 @@ class Invoice extends Model
         'invoice_number',
         'company_name',
         'person_name',
+        'client_email',
         'date',
         'due_date',
         'currency',

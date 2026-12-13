@@ -19,12 +19,44 @@ class AdminController extends Controller
         $capacityRequests = CapacityRequest::orderBy('id', 'desc')->get();
         
         $topBlogs = Blog::orderBy('read_count', 'desc')->take(10)->get();
-        
+
+        if (!class_exists(\App\Models\WhatsAppPayment::class) && file_exists(app_path('Models/WhatsAppPayment.php'))) {
+            require_once app_path('Models/WhatsAppPayment.php');
+        }
+        if (!class_exists(\App\Models\WhatsAppInquiry::class) && file_exists(app_path('Models/WhatsAppInquiry.php'))) {
+            require_once app_path('Models/WhatsAppInquiry.php');
+        }
+
+        $waKshIncome = 0;
+        $waUgxIncome = 0;
+        $whatsappPayments = collect();
+        $whatsappInquiries = collect();
+
+        if (class_exists(\App\Models\WhatsAppPayment::class)) {
+            try {
+                $waKshIncome = \App\Models\WhatsAppPayment::where('currency', 'KES')->where('status', 'paid')->sum('amount');
+                $waUgxIncome = \App\Models\WhatsAppPayment::where('currency', 'UGX')->where('status', 'paid')->sum('amount');
+                $whatsappPayments = \App\Models\WhatsAppPayment::latest()->get();
+            } catch (\Throwable $e) {
+                $waKshIncome = 0;
+                $waUgxIncome = 0;
+                $whatsappPayments = collect();
+            }
+        }
+
+        if (class_exists(\App\Models\WhatsAppInquiry::class)) {
+            try {
+                $whatsappInquiries = \App\Models\WhatsAppInquiry::latest()->take(50)->get();
+            } catch (\Throwable $e) {
+                $whatsappInquiries = collect();
+            }
+        }
+
         $invoiceStats = [
             'ksh_owed' => \App\Models\Invoice::where('currency', 'KSH')->where('is_cleared', false)->sum('total_amount') - \App\Models\Invoice::where('currency', 'KSH')->where('is_cleared', false)->sum('paid_amount'),
             'ugx_owed' => \App\Models\Invoice::where('currency', 'UGX')->where('is_cleared', false)->sum('total_amount') - \App\Models\Invoice::where('currency', 'UGX')->where('is_cleared', false)->sum('paid_amount'),
-            'ksh_income' => \App\Models\Invoice::where('currency', 'KSH')->sum('paid_amount'),
-            'ugx_income' => \App\Models\Invoice::where('currency', 'UGX')->sum('paid_amount'),
+            'ksh_income' => \App\Models\Invoice::where('currency', 'KSH')->sum('paid_amount') + $waKshIncome,
+            'ugx_income' => \App\Models\Invoice::where('currency', 'UGX')->sum('paid_amount') + $waUgxIncome,
         ];
 
         $topUserReader = User::orderBy('blogs_read', 'desc')->first();
@@ -37,7 +69,9 @@ class AdminController extends Controller
             $topReader = $topUserReader ?? $topSubscriberReader;
         }
 
-        return view('admin.dashboard', compact('users', 'capacityRequests', 'invoiceStats', 'topBlogs', 'topReader'));
+        $vpsOrders = \App\Models\VpsOrder::latest()->get();
+
+        return view('admin.dashboard', compact('users', 'capacityRequests', 'invoiceStats', 'topBlogs', 'topReader', 'vpsOrders', 'whatsappPayments', 'whatsappInquiries'));
     }
 
     public function exportTopBlogs()

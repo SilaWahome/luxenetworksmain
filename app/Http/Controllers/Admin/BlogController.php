@@ -15,7 +15,8 @@ class BlogController extends Controller
     public function index()
     {
         $blogs = Blog::latest()->get();
-        return view('admin.blogs.index', compact('blogs'));
+        $totalSubscribers = \App\Models\Subscriber::count();
+        return view('admin.blogs.index', compact('blogs', 'totalSubscribers'));
     }
 
     public function create()
@@ -83,16 +84,56 @@ class BlogController extends Controller
     }
 
     /**
-     * Share a blog post with all users who signed up via Google.
+     * Share a blog post with subscribers based on daily quota batch.
      */
     public function shareWithGoogle(Request $request, Blog $blog)
     {
-        $subscribers = \App\Models\Subscriber::all();
+        $query = \App\Models\Subscriber::orderBy('id', 'asc');
+        $total = $query->count();
 
-        foreach ($subscribers as $sub) {
-            Mail::to($sub->email)->queue(new BlogSharedMail($blog, $sub->id));
+        if ($total === 0) {
+            return back()->with('error', 'No subscribers found to share with.');
         }
 
-        return back()->with('success', 'Blog shared with the mailing list successfully.');
+        $batch = $request->input('batch', '0');
+        $batchSize = max(1, min(500, (int) $request->input('batch_size', 100)));
+
+        if ($batch === 'all') {
+            $subscribers = $query->get();
+            $rangeDesc = "all {$subscribers->count()} subscribers";
+        } elseif ($batch === 'custom') {
+            $start = max(1, (int) $request->input('custom_start', 1));
+            $limit = max(1, min(500, (int) $request->input('custom_limit', $batchSize)));
+            $offset = $start - 1;
+            $subscribers = $query->skip($offset)->take($limit)->get();
+            $end = $offset + $subscribers->count();
+            $rangeDesc = "subscribers #{$start} to #{$end} ({$subscribers->count()} total)";
+        } else {
+            // standard numeric offset, e.g. 0 (1-100), 100 (101-200), 200 (201-300)...
+            $offset = max(0, (int) $batch);
+            $limit = $batchSize;
+            $subscribers = $query->skip($offset)->take($limit)->get();
+            $start = $offset + 1;
+            $end = $offset + $subscribers->count();
+            $rangeDesc = "subscribers #{$start} to #{$end} ({$subscribers->count()} total)";
+        }
+
+        if ($subscribers->isEmpty()) {
+            return back()->with('error', 'No subscribers found in the selected batch/range.');
+        }
+
+        try {
+            foreach ($subscribers as $sub) {
+                Mail::to($sub->email)->queue(new BlogSharedMail($blog, $sub->id));
+            }
+
+            return back()->with('success', "Blog '{$blog->title}' queued successfully for {$rangeDesc}.");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to dispatch blog newsletter: ' . $e->getMessage(), [
+                'exception' => $e,
+            ]);
+
+            return back()->with('error', 'Failed to dispatch email: ' . $e->getMessage());
+        }
     }
 }

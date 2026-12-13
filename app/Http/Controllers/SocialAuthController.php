@@ -58,7 +58,11 @@ class SocialAuthController extends Controller
         Auth::login($user, true);
 
         // Send a welcome e‑mail specific to blog access
-        Mail::to($user->email)->send(new BlogWelcomeMail());
+        try {
+            Mail::to($user->email)->send(new BlogWelcomeMail());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Failed to send welcome email: ' . $e->getMessage());
+        }
 
         // Redirect to the homepage or wherever you prefer
         return redirect('/');

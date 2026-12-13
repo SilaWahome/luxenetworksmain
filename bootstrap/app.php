@@ -12,6 +12,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(\App\Http\Middleware\TrackVisit::class);
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->validateCsrfTokens(except: [
+            'api/*',
+            'api/whatsapp/*',
+            'vps/payment/*',
+            'meet-greet/payment/*',
+            'payment/callback',
+            'whatsapp/payment/*',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

@@ -49,9 +49,35 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        if (Auth::attempt(['email' => $credentials['email'], 'password' => $credentials['password']], $request->remember)) {
-            $request->session()->regenerate();
-            return redirect()->intended('/');
+        // Auto-heal / upgrade plain-text, MD5, SHA1, or non-Bcrypt legacy passwords
+        $user = User::where('email', $credentials['email'])->first();
+        if ($user && !empty($user->password) && !str_starts_with($user->password, '$2y$') && !str_starts_with($user->password, '$2a$') && !str_starts_with($user->password, '$2b$')) {
+            $inputPass = $credentials['password'];
+            if (
+                $user->password === $inputPass ||
+                $user->password === md5($inputPass) ||
+                $user->password === sha1($inputPass)
+            ) {
+                $user->forceFill(['password' => Hash::make($inputPass)])->saveQuietly();
+
+                Auth::login($user, $request->boolean('remember'));
+                $request->session()->regenerate();
+                return redirect()->intended('/');
+            }
+        }
+
+        try {
+            if (Auth::attempt(['email' => $credentials['email'], 'password' => $credentials['password']], $request->boolean('remember'))) {
+                $request->session()->regenerate();
+                return redirect()->intended('/');
+            }
+        } catch (\RuntimeException $e) {
+            if (str_contains($e->getMessage(), 'Bcrypt')) {
+                return back()->withErrors([
+                    'email' => 'Invalid password format. Please reset your password or contact support.',
+                ])->onlyInput('email');
+            }
+            throw $e;
         }
 
         return back()->withErrors([

@@ -43,14 +43,15 @@
 
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-semibold text-default-700 mb-1">Cost Price (UGX)</label>
+                            <label class="block text-xs font-semibold text-default-700 mb-1">Cost Price (USD)</label>
                             <input type="number" name="cost_price" required min="0" step="0.01" class="form-input text-xs w-full rounded border border-default-200 py-2 px-3 focus:border-primary focus:ring-1 focus:ring-primary" placeholder="0.00">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-default-700 mb-1">Selling Price (UGX)</label>
+                            <label class="block text-xs font-semibold text-default-700 mb-1">Selling Price (USD)</label>
                             <input type="number" name="selling_price" required min="0" step="0.01" class="form-input text-xs w-full rounded border border-default-200 py-2 px-3 focus:border-primary focus:ring-1 focus:ring-primary" placeholder="0.00">
                         </div>
                     </div>
+                    <p class="text-[11px] text-default-500 -mt-2">Enter prices in <strong>USD</strong>. Storefront auto-converts to KES (&times;130) &amp; UGX (&times;4,000).</p>
 
                     <div class="grid grid-cols-2 gap-4">
                         <div>
@@ -84,8 +85,8 @@
                         <tr>
                             <th class="px-4 py-3 text-left">Product</th>
                             <th class="px-4 py-3 text-left">Stock</th>
-                            <th class="px-4 py-3 text-left">Cost (UGX)</th>
-                            <th class="px-4 py-3 text-left">Selling (UGX)</th>
+                            <th class="px-4 py-3 text-left">Cost (USD)</th>
+                            <th class="px-4 py-3 text-left">Selling (USD)</th>
                             <th class="px-4 py-3 text-right">Actions</th>
                         </tr>
                     </thead>
@@ -114,12 +115,25 @@
                                     <span class="text-green-600 font-semibold bg-green-50 px-2 py-0.5 rounded text-[10px]">{{ $product->stock }} available</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-default-700 font-medium">{{ number_format($product->cost_price, 2) }}</td>
-                            <td class="px-4 py-3 text-primary font-bold">{{ number_format($product->selling_price, 2) }}</td>
+                            <td class="px-4 py-3 text-default-700 font-medium">${{ number_format($product->cost_price, 2) }}</td>
+                            <td class="px-4 py-3 text-primary font-bold">
+                                ${{ number_format($product->selling_price, 2) }}
+                                <div class="text-[10px] text-default-500 font-normal">
+                                    KES {{ number_format($product->selling_price * 130, 0) }} &bull; UGX {{ number_format($product->selling_price * 4000, 0) }}
+                                </div>
+                            </td>
                             <td class="px-4 py-3 text-right">
                                 <div class="flex justify-end gap-2 items-center">
                                     <!-- Edit Trigger Button (Inlined Form or simple toggle) -->
-                                    <button onclick="toggleEditModal({{ $product->id }}, '{{ addslashes($product->name) }}', '{{ addslashes($product->description) }}', {{ $product->cost_price }}, {{ $product->selling_price }}, {{ $product->stock }})" class="size-7 flex items-center justify-center border border-primary text-primary hover:bg-primary hover:text-white rounded transition-all">
+                                    <button
+                                        onclick="toggleEditModal(this)"
+                                        data-id="{{ $product->id }}"
+                                        data-name="{{ e($product->name) }}"
+                                        data-description="{{ e($product->description) }}"
+                                        data-cost="{{ $product->cost_price }}"
+                                        data-selling="{{ $product->selling_price }}"
+                                        data-stock="{{ $product->stock }}"
+                                        class="size-7 flex items-center justify-center border border-primary text-primary hover:bg-primary hover:text-white rounded transition-all">
                                         <i class="ti ti-edit text-sm"></i>
                                     </button>
 
@@ -168,11 +182,11 @@
 
             <div class="grid grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-default-700 mb-1">Cost Price (UGX)</label>
+                    <label class="block text-xs font-semibold text-default-700 mb-1">Cost Price (USD)</label>
                     <input type="number" name="cost_price" id="edit-cost-price" required min="0" step="0.01" class="form-input text-xs w-full rounded border border-default-200 py-2 px-3 focus:border-primary focus:ring-1 focus:ring-primary">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-default-700 mb-1">Selling Price (UGX)</label>
+                    <label class="block text-xs font-semibold text-default-700 mb-1">Selling Price (USD)</label>
                     <input type="number" name="selling_price" id="edit-selling-price" required min="0" step="0.01" class="form-input text-xs w-full rounded border border-default-200 py-2 px-3 focus:border-primary focus:ring-1 focus:ring-primary">
                 </div>
             </div>
@@ -197,15 +211,22 @@
 </div>
 
 <script>
-    function toggleEditModal(id, name, description, costPrice, sellingPrice, stock) {
+    function toggleEditModal(btn) {
+        const id          = btn.dataset.id;
+        const name        = btn.dataset.name;
+        const description = btn.dataset.description;
+        const costPrice   = btn.dataset.cost;
+        const sellingPrice= btn.dataset.selling;
+        const stock       = btn.dataset.stock;
+
         const form = document.getElementById('edit-form');
         form.action = `/admin/shop/product/${id}`;
-        
-        document.getElementById('edit-name').value = name;
+
+        document.getElementById('edit-name').value        = name;
         document.getElementById('edit-description').value = description;
-        document.getElementById('edit-cost-price').value = costPrice;
+        document.getElementById('edit-cost-price').value  = costPrice;
         document.getElementById('edit-selling-price').value = sellingPrice;
-        document.getElementById('edit-stock').value = stock;
+        document.getElementById('edit-stock').value       = stock;
 
         const modal = document.getElementById('edit-modal');
         modal.classList.remove('hidden');
@@ -214,5 +235,10 @@
     function closeEditModal() {
         document.getElementById('edit-modal').classList.add('hidden');
     }
+
+    // Close modal on backdrop click
+    document.getElementById('edit-modal').addEventListener('click', function(e) {
+        if (e.target === this) closeEditModal();
+    });
 </script>
 @endsection

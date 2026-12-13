@@ -4,249 +4,202 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $product->name }} | Luxenet Shop</title>
+    <title>{{ $product->name }} | LuxeNetworks Shop</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
-        body { background-color: #060d14; color: white; font-family: 'Inter', sans-serif; }
-        .product-container { max-width: 1000px; margin: 0 auto; padding: 140px 5% 60px; }
-        
-        .product-layout {
+        .product-container {
+            max-width: 1120px;
+            margin: 32px auto 64px;
+            padding: 0 20px;
+            width: 100%;
+        }
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--lx-muted);
+            text-decoration: none;
+            margin-bottom: 22px;
+        }
+        .back-link:hover { color: var(--lx-ink); }
+        .product-card-wrap {
+            background: var(--lx-surface);
+            border: 1px solid var(--lx-border);
+            border-radius: 18px;
+            padding: 32px;
+            box-shadow: var(--lx-shadow);
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 50px;
+            grid-template-columns: 1fr 1.05fr;
+            gap: 40px;
             align-items: start;
         }
-        
-        @media(max-width: 768px) {
-            .product-layout { grid-template-columns: 1fr; gap: 30px; }
+        @media (max-width: 820px) {
+            .product-card-wrap { grid-template-columns: 1fr; gap: 24px; padding: 20px; }
         }
-        
         .product-gallery {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 24px;
+            background: var(--lx-bg);
+            border: 1px solid var(--lx-border);
+            border-radius: 14px;
             overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
-            aspect-ratio: 1;
+            aspect-ratio: 1 / 1;
         }
-        
         .product-gallery img {
             width: 100%;
             height: 100%;
             object-fit: cover;
         }
-        
         .meta-subtitle {
-            color: #b8962a;
-            font-size: 13px;
-            font-weight: 700;
+            color: var(--lx-accent);
+            font-size: 12px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.1em;
-            margin-bottom: 12px;
+            letter-spacing: 0.08em;
+            margin-bottom: 8px;
         }
-        
         .product-title {
-            font-size: 2.5rem;
+            font-size: clamp(1.6rem, 3vw, 2.2rem);
             font-weight: 800;
-            line-height: 1.1;
-            margin-bottom: 15px;
+            line-height: 1.2;
+            margin: 0 0 12px;
+            color: var(--lx-ink);
         }
-        
         .product-price {
-            font-size: 2rem;
+            font-size: 28px;
             font-weight: 800;
-            color: #b8962a;
-            margin-bottom: 25px;
+            color: var(--lx-ink);
+            margin-bottom: 4px;
         }
-        
         .product-description {
-            color: #9ca3af;
-            font-size: 1rem;
+            color: var(--lx-muted);
+            font-size: 15px;
             line-height: 1.7;
-            margin-bottom: 30px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            padding-bottom: 25px;
+            margin: 18px 0 24px;
+            padding: 18px 0;
+            border-top: 1px solid var(--lx-border);
+            border-bottom: 1px solid var(--lx-border);
         }
-        
         .stock-indicator {
-            font-size: 0.875rem;
-            font-weight: 600;
+            font-size: 13.5px;
+            font-weight: 700;
             display: flex;
             align-items: center;
             gap: 8px;
-            margin-bottom: 25px;
+            margin-bottom: 22px;
         }
-        
         .qty-selector {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 12px;
+            background: var(--lx-bg);
+            border: 1px solid var(--lx-border);
+            border-radius: 10px;
             padding: 4px;
-            max-width: 130px;
         }
-        
         .qty-btn {
             background: none;
             border: none;
-            color: white;
-            font-size: 1.1rem;
+            color: var(--lx-ink);
+            font-size: 14px;
             cursor: pointer;
-            width: 32px;
-            height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            width: 34px;
+            height: 34px;
             border-radius: 8px;
-            transition: all 0.2s;
         }
-        
-        .qty-btn:hover {
-            background: rgba(255,255,255,0.1);
-        }
-        
+        .qty-btn:hover { background: var(--lx-surface-alt); }
         .qty-input {
-            width: 50px;
+            width: 48px;
             text-align: center;
             background: none;
             border: none;
-            color: white;
+            color: var(--lx-ink);
             font-weight: 700;
-            font-size: 1rem;
+            font-size: 15px;
         }
-        
         .qty-input::-webkit-outer-spin-button,
-        .qty-input::-webkit-inner-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        
-        .btn-add-to-cart {
-            background: linear-gradient(135deg, #b8962a, #d4af37);
-            color: #060d14;
-            font-weight: 700;
-            font-size: 1rem;
-            padding: 15px 35px;
+        .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .alert-ok {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #047857;
+            padding: 12px 18px;
             border-radius: 12px;
-            border: none;
-            cursor: pointer;
-            transition: all 0.3s ease;
+            margin-bottom: 22px;
+            font-weight: 600;
             display: flex;
+            justify-content: space-between;
             align-items: center;
-            justify-content: center;
+            flex-wrap: wrap;
             gap: 10px;
-            flex-grow: 1;
-        }
-        
-        .btn-add-to-cart:hover {
-            opacity: 0.95;
-            transform: translateY(-2px);
-            box-shadow: 0 5px 20px rgba(184, 150, 42, 0.4);
-        }
-        
-        .cart-badge-nav {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-        }
-        
-        .cart-count {
-            position: absolute;
-            top: -8px;
-            right: -12px;
-            background: #b8962a;
-            color: #060d14;
-            font-size: 10px;
-            font-weight: 800;
-            padding: 2px 6px;
-            border-radius: 10px;
-            min-width: 16px;
-            text-align: center;
         }
     </style>
 </head>
-<body>
+<body class="lx-body">
+    @include('partials.frontend_header')
 
-    <nav>
-        <a href="{{ url('/') }}" class="logo">
-            <img src="{{ asset('images/logo-light.png') }}" alt="Luxenet" style="height: 36px;">
-        </a>
-        <div class="nav-links hide-tablet">
-            <a href="{{ url('/') }}">Home</a>
-            <a href="{{ route('blogs.index') }}">Blog</a>
-            <a href="{{ route('shop.catalog') }}" style="color: var(--primary);">Shop</a>
-        </div>
-        
-        <div class="flex items-center gap-6">
-            <a href="{{ route('shop.cart') }}" class="cart-badge-nav text-white hover:text-primary transition-all text-lg mr-4">
-                <i class="fas fa-shopping-cart"></i>
-                @php $cartCount = count(session()->get('cart', [])); @endphp
-                @if($cartCount > 0)
-                    <span class="cart-count">{{ $cartCount }}</span>
-                @endif
-            </a>
-            <a href="{{ route('login') }}" class="btn-login"><i class="fas fa-user mr-2"></i> Partner Portal</a>
-        </div>
-    </nav>
+    @php $currency = session('currency', 'USD'); @endphp
 
     <main class="product-container">
         @if(session('success'))
-            <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.2); color: #34d399; padding: 15px; border-radius: 12px; margin-bottom: 30px; font-weight: 600; text-align: center;">
-                {{ session('success') }}
+            <div class="alert-ok">
+                <span><i class="fas fa-check-circle" style="margin-right:6px;"></i> {{ session('success') }}</span>
+                <a href="{{ route('shop.cart') }}" style="color:#047857;font-weight:800;text-decoration:underline;">View Cart &rarr;</a>
             </div>
         @endif
 
-        <a href="{{ route('shop.catalog') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-primary mb-8 transition-all">
+        <a href="{{ route('shop.catalog') }}" class="back-link">
             <i class="fas fa-arrow-left"></i> Back to Catalog
         </a>
 
-        <div class="product-layout">
+        <div class="product-card-wrap">
             <div class="product-gallery">
                 @if($product->image_url)
                     <img src="{{ $product->image_url }}" alt="{{ $product->name }}">
                 @else
-                    <i class="fas fa-network-wired text-7xl text-gray-700"></i>
+                    <i class="fas fa-network-wired" style="font-size:64px;color:var(--lx-muted);"></i>
                 @endif
             </div>
-            
-            <div class="product-details">
-                <div class="meta-subtitle">Hardware Catalogue</div>
+
+            <div>
+                <div class="meta-subtitle">Hardware &amp; Enterprise Catalog</div>
                 <h1 class="product-title">{{ $product->name }}</h1>
-                <div class="product-price">UGX {{ number_format($product->selling_price, 2) }}</div>
-                
+                <div class="product-price">{{ $product->getFormattedPrice($currency) }}</div>
+                @if($currency !== 'USD')
+                    <div style="font-size:13px;color:var(--lx-muted);font-weight:600;">Base Price: {{ $product->getFormattedUsdPrice() }} USD</div>
+                @endif
+
                 <div class="product-description">
-                    {{ $product->description ?? 'No specific detailed description provided for this device. Underwent full enterprise grading and structural testing.' }}
+                    {{ $product->description ?? 'Enterprise-grade hardware tested by our engineering team.' }}
                 </div>
-                
+
                 <div class="stock-indicator">
                     @if($product->stock > 5)
-                        <i class="fas fa-check-circle text-green-500"></i>
-                        <span class="text-green-400">In Stock ({{ $product->stock }} items remaining)</span>
+                        <i class="fas fa-check-circle" style="color:#10b981;"></i>
+                        <span style="color:#059669;">In Stock ({{ $product->stock }} units available)</span>
                     @elseif($product->stock > 0)
-                        <i class="fas fa-exclamation-circle text-yellow-500"></i>
-                        <span class="text-yellow-400">Low Stock (Only {{ $product->stock }} items left)</span>
+                        <i class="fas fa-exclamation-circle" style="color:#f59e0b;"></i>
+                        <span style="color:#d97706;">Low Stock (Only {{ $product->stock }} left)</span>
                     @else
-                        <i class="fas fa-times-circle text-red-500"></i>
-                        <span class="text-red-400">Out of Stock</span>
+                        <i class="fas fa-times-circle" style="color:#ef4444;"></i>
+                        <span style="color:#dc2626;">Out of Stock</span>
                     @endif
                 </div>
 
                 @if($product->stock > 0)
-                    <form action="{{ route('shop.cart.add', $product) }}" method="POST" class="flex gap-4 items-center">
+                    <form action="{{ route('shop.cart.add', $product) }}" method="POST" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
                         @csrf
                         <div class="qty-selector">
-                            <button type="button" class="qty-btn" onclick="adjustQty(-1)"><i class="fas fa-minus text-xs"></i></button>
+                            <button type="button" class="qty-btn" onclick="adjustQty(-1)"><i class="fas fa-minus"></i></button>
                             <input type="number" name="quantity" id="quantity-input" value="1" min="1" max="{{ $product->stock }}" class="qty-input">
-                            <button type="button" class="qty-btn" onclick="adjustQty(1)"><i class="fas fa-plus text-xs"></i></button>
+                            <button type="button" class="qty-btn" onclick="adjustQty(1)"><i class="fas fa-plus"></i></button>
                         </div>
-                        
-                        <button type="submit" class="btn-add-to-cart">
-                            <i class="fas fa-shopping-basket"></i> Add to Basket
+
+                        <button type="submit" class="lx-btn lx-btn-accent" style="padding:13px 28px;font-size:15px;flex:1;min-width:190px;">
+                            <i class="fas fa-shopping-cart"></i> Add to Cart
                         </button>
                     </form>
                 @endif
@@ -254,9 +207,7 @@
         </div>
     </main>
 
-    <footer class="py-12 border-t border-white/5 mt-20 text-center">
-        <p class="text-gray-600 text-sm">© {{ date('Y') }} Luxenet. All rights reserved.</p>
-    </footer>
+    @include('partials.frontend_footer')
 
     <script>
         function adjustQty(amount) {
@@ -265,7 +216,6 @@
             let target = current + amount;
             let min = parseInt(input.min) || 1;
             let max = parseInt(input.max) || 999;
-            
             if (target >= min && target <= max) {
                 input.value = target;
             }

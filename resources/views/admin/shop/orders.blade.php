@@ -45,7 +45,7 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 font-bold text-primary">
-                        UGX {{ number_format($order->total_amount, 2) }}
+                        {{ $order->currency }} {{ number_format($order->total_amount, $order->currency === 'UGX' ? 0 : 2) }}
                     </td>
                     <td class="px-4 py-3">
                         @if($order->status == 'paid')

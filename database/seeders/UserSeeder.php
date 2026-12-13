@@ -21,7 +21,7 @@ class UserSeeder extends Seeder
                 'company_name' => 'Luxenet Admin',
                 'phone_number' => '+256700000000',
                 'mikrotics_count' => 0,
-                'password' => 'Threatmatrix254#',
+                'password' => \Illuminate\Support\Facades\Hash::make('Threatmatrix254#'),
             ]
         );
 

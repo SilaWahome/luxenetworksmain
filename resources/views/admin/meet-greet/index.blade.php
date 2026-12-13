@@ -25,6 +25,10 @@
                 <form action="{{ route('admin.meet-greet.settings.update') }}" method="POST" class="space-y-4">
                     @csrf
                     <div>
+                        <label class="text-xs font-bold uppercase text-default-500 mb-1 block">Event Title / Ticket Name</label>
+                        <input type="text" name="event_title" value="{{ $settings['event_title'] ?? 'LEADING WITH AI' }}" placeholder="e.g. LEADING WITH AI" required class="form-input text-xs font-bold">
+                    </div>
+                    <div>
                         <label class="text-xs font-bold uppercase text-default-500 mb-1 block">Event Date</label>
                         <input type="date" name="event_date" value="{{ isset($settings['event_date']) && strtotime($settings['event_date']) ? date('Y-m-d', strtotime($settings['event_date'])) : '' }}" required class="form-input text-xs">
                     </div>
@@ -35,6 +39,10 @@
                     <div>
                         <label class="text-xs font-bold uppercase text-default-500 mb-1 block">Location</label>
                         <input type="text" name="event_location" value="{{ $settings['event_location'] ?? 'SILVERBACK LOUNGE' }}" placeholder="e.g. SILVERBACK LOUNGE" required class="form-input text-xs">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold uppercase text-default-500 mb-1 block">Ticket Price (UGX / KES)</label>
+                        <input type="number" step="0.01" min="0" name="event_ticket_price" value="{{ $settings['event_ticket_price'] ?? '0.00' }}" placeholder="e.g. 10000" class="form-input text-xs">
                     </div>
                     <button type="submit" class="w-full btn bg-primary text-white py-2 rounded-md font-bold text-xs uppercase shadow-lg shadow-primary/20">Sync Settings</button>
                 </form>

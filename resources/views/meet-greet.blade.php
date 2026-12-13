@@ -45,10 +45,26 @@
 
     <div class="event-container">
         
-        <!-- PenguinUI Style Slider -->
+        @php
+            $ticketPriceUsd = floatval($settings['event_ticket_price'] ?? 0);
+            $ticketPriceUgx = (int) round($ticketPriceUsd * 4000);
+            $ticketPriceKes = (int) round($ticketPriceUsd * 130);
+
+            $defaultSlides = collect([[
+                'img' => asset('images/cloud-shaped-heads-collage.jpg'),
+                'title' => $settings['event_title'] ?? 'TECH MEET & GREET',
+                'desc' => 'Connect with tech leaders, innovators, and industry pioneers. Expand your network and shape the future.',
+            ]]);
+
+            $slidesData = $slides->isNotEmpty()
+                ? $slides->map(fn($s) => ['img' => asset('storage/'.$s->image), 'title' => $s->title, 'desc' => $s->description])
+                : $defaultSlides;
+        @endphp
+
+        <!-- PenguinUI Style Slider with Ticket Price Badge -->
         <section class="mb-20 overflow-hidden rounded-3xl" x-data="{ 
             activeSlide: 0, 
-            slides: {{ $slides->map(fn($s) => ['img' => asset('storage/'.$s->image), 'title' => $s->title, 'desc' => $s->description])->toJson() }},
+            slides: {{ $slidesData->toJson() }},
             next() { this.activeSlide = (this.activeSlide + 1) % this.slides.length },
             prev() { this.activeSlide = (this.activeSlide - 1 + this.slides.length) % this.slides.length }
         }" x-init="if(slides.length > 1) setInterval(() => next(), 5000)">
@@ -60,11 +76,33 @@
                          x-transition:enter-end="opacity-100 scale-100"
                          class="absolute inset-0">
                         <img :src="slide.img" class="h-full w-full object-cover opacity-60" alt="">
-                        <div class="absolute inset-0 bg-gradient-to-t from-[#060d14] via-transparent to-transparent"></div>
-                        <div class="absolute bottom-12 left-12 right-12">
-                            <h2 class="text-4xl font-extrabold mb-2" x-text="slide.title"></h2>
-                            <p class="text-lg text-gray-300 max-w-2xl mb-6" x-text="slide.desc"></p>
-                            <a href="{{ route('meet-greet.register') }}" class="inline-block bg-primary text-white font-bold px-8 py-3 rounded-xl hover:scale-105 transition-all">Claim Your Invite</a>
+                        <div class="absolute inset-0 bg-gradient-to-t from-[#060d14] via-[#060d14]/40 to-transparent"></div>
+                        <div class="absolute bottom-10 left-8 right-8 md:bottom-12 md:left-12 md:right-12">
+                            <div class="flex items-center gap-3 mb-3 flex-wrap">
+                                <span class="bg-primary/20 border border-primary/40 text-primary text-xs font-extrabold uppercase px-3 py-1 rounded-full tracking-wider">
+                                    <i class="fas fa-calendar-alt mr-1"></i> {{ $settings['event_date'] ?? 'Upcoming' }}
+                                </span>
+                                @if($ticketPriceUsd > 0)
+                                    <span class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-extrabold uppercase px-3 py-1 rounded-full tracking-wider flex items-center gap-1.5 shadow-lg">
+                                        <i class="fas fa-ticket-alt"></i> Entry: ${{ number_format($ticketPriceUsd, 0) }} USD (≈ {{ number_format($ticketPriceUgx) }} UGX / {{ number_format($ticketPriceKes) }} KES)
+                                    </span>
+                                @else
+                                    <span class="bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-extrabold uppercase px-3 py-1 rounded-full tracking-wider flex items-center gap-1.5">
+                                        <i class="fas fa-gift"></i> FREE ENTRY
+                                    </span>
+                                @endif
+                            </div>
+                            <h2 class="text-3xl md:text-5xl font-extrabold mb-3 leading-tight" x-text="slide.title"></h2>
+                            <p class="text-base md:text-lg text-gray-300 max-w-2xl mb-6 line-clamp-2 md:line-clamp-none" x-text="slide.desc"></p>
+                            <div class="flex items-center gap-4 flex-wrap">
+                                <a href="{{ route('meet-greet.register') }}" class="inline-flex items-center gap-2 bg-primary text-white font-extrabold px-8 py-3.5 rounded-xl hover:scale-105 active:scale-95 transition-all shadow-xl shadow-primary/30 text-base">
+                                    <i class="fas fa-ticket-alt"></i> Claim Your Invite
+                                </a>
+                                <div class="px-5 py-3 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white font-semibold text-sm flex items-center gap-2">
+                                    <i class="fas fa-tag text-primary"></i>
+                                    <span>Ticket: <strong class="text-primary font-bold">{{ $ticketPriceUsd > 0 ? '$' . number_format($ticketPriceUsd, 0) . ' USD' : 'FREE' }}</strong></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -78,7 +116,7 @@
                     </button>
                 </div>
 
-                <div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-2" x-show="slides.length > 1">
+                <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2" x-show="slides.length > 1">
                     <template x-for="(slide, index) in slides" :key="index">
                         <button @click="activeSlide = index" 
                                 :class="activeSlide === index ? 'w-8 bg-primary' : 'w-2 bg-white/30'"

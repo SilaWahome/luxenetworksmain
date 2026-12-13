@@ -1,6 +1,6 @@
 <?php
 try {
-    $db = new SQLite3('database.sqlite');
+    $db = new SQLite3(__DIR__ . '/database.sqlite');
     $db->exec('CREATE TABLE IF NOT EXISTS confirmations (
         id INTEGER PRIMARY KEY AUTOINCREMENT, 
         phone TEXT, 
@@ -13,15 +13,24 @@ try {
     
     // Check if column exists, add if not
     $cols = $db->query("PRAGMA table_info(confirmations)");
-    $hasDownloaded = false;
+    $existing = [];
     while ($col = $cols->fetchArray()) {
-        if ($col['name'] == 'is_downloaded') {
-            $hasDownloaded = true;
-            break;
-        }
+        $existing[] = $col['name'];
     }
-    if (!$hasDownloaded) {
-        $db->exec('ALTER TABLE confirmations ADD COLUMN is_downloaded INTEGER DEFAULT 0');
+
+    $toAdd = [
+        'email'            => 'TEXT',
+        'payment_provider' => "TEXT DEFAULT 'iotech'",
+        'amount_paid'      => 'REAL DEFAULT 0.00',
+        'is_downloaded'    => 'INTEGER DEFAULT 0',
+        'status'           => "TEXT DEFAULT 'pending'",
+    ];
+
+    foreach ($toAdd as $colName => $colDef) {
+        if (!in_array($colName, $existing)) {
+            $db->exec("ALTER TABLE confirmations ADD COLUMN $colName $colDef");
+            echo "Added column: $colName\n";
+        }
     }
 
     echo "Database initialized successfully.\n";

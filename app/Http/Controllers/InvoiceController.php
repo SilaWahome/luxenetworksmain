@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Subscriber;
+use App\Services\InvoiceMailer;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Storage;
@@ -24,11 +26,12 @@ class InvoiceController extends Controller
         return view('admin.invoices.index', compact('invoices', 'stats'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, InvoiceMailer $mailer)
     {
         $request->validate([
             'company_name' => 'required|string',
             'person_name' => 'nullable|string',
+            'client_email' => 'nullable|email|max:255',
             'date' => 'required|date',
             'due_date' => 'required|date',
             'currency' => 'required|in:KSH,UGX',
@@ -48,15 +51,27 @@ class InvoiceController extends Controller
             $clientLogoPath = $request->file('client_logo')->store('client_logos', 'public');
         }
 
+        $clientEmail = $request->filled('client_email')
+            ? strtolower(trim($request->client_email))
+            : null;
+
         $invoice = Invoice::create([
             'invoice_number' => $invoiceNumber,
             'company_name' => $request->company_name,
             'person_name' => $request->person_name,
+            'client_email' => $clientEmail,
             'date' => $request->date,
             'due_date' => $request->due_date,
             'currency' => $request->currency,
             'client_logo' => $clientLogoPath,
         ]);
+
+        if ($clientEmail) {
+            Subscriber::firstOrCreate(
+                ['email' => $clientEmail],
+                ['name' => $request->person_name ?: $request->company_name]
+            );
+        }
 
         $totalAmount = 0;
         foreach ($request->items as $item) {
@@ -72,7 +87,31 @@ class InvoiceController extends Controller
 
         $invoice->update(['total_amount' => $totalAmount]);
 
+        if ($request->boolean('send_now')) {
+            $result = $mailer->send($invoice);
+            if ($result['ok']) {
+                return back()->with('success', "Invoice {$invoiceNumber} generated and sent to {$result['email']} via Resend.");
+            }
+            return back()->with('error', "Invoice {$invoiceNumber} was saved, but sending failed: {$result['message']}");
+        }
+
         return back()->with('success', 'Invoice generated successfully: ' . $invoiceNumber);
+    }
+
+    public function send(Request $request, Invoice $invoice, InvoiceMailer $mailer)
+    {
+        $request->validate([
+            'recipient_email' => 'nullable|email|max:255',
+            'message' => 'nullable|string|max:2000',
+        ]);
+
+        $result = $mailer->send(
+            $invoice,
+            $request->input('recipient_email'),
+            $request->input('message')
+        );
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function download(Invoice $invoice)

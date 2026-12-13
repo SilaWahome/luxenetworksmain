@@ -173,6 +173,9 @@
                         @if($invoice->person_name)
                             Attn: {{ $invoice->person_name }}<br>
                         @endif
+                        @if($invoice->client_email)
+                            {{ $invoice->client_email }}<br>
+                        @endif
                     </div>
                 </td>
             </tr>
